@@ -12,6 +12,7 @@
  *   - Emulator: uses http://10.0.2.2:8000 automatically
  */
 import { Platform } from "react-native";
+import firestore from '@react-native-firebase/firestore';
 
 export const LAN_HOST = process.env.EXPO_PUBLIC_API_URL || "http://192.168.29.87:8000";
 export const EMULATOR_HOST = "http://10.0.2.2:8000";
@@ -138,20 +139,69 @@ class ApiClient {
 
   // Subscribe to real-time call session updates via Firestore
   subscribeToCallSession(callId, callback) {
-    // This will be implemented using @react-native-firebase/firestore
-    // For now, we'll use the REST API polling as fallback
-    const interval = setInterval(async () => {
-      try {
-        const response = await this.getCallSessionStatus(callId);
-        if (response.success && callback) {
-          callback(response);
-        }
-      } catch (err) {
-        console.warn('Call session subscription error:', err);
-      }
-    }, 3000); // Poll every 3 seconds as fallback
+    let unsubscribe = null;
+    let fallbackInterval = null;
 
-    return () => clearInterval(interval);
+    try {
+      // Real-time Firestore listener (primary)
+      const docRef = firestore().collection('callSessions').doc(String(callId));
+      unsubscribe = docRef.onSnapshot((docSnapshot) => {
+        if (!docSnapshot.exists) return;
+        const data = docSnapshot.data();
+        if (data && callback) {
+          // Map Firestore data to the same shape as REST API
+          callback({
+            success: true,
+            callId,
+            status: data.status,
+            channelName: data.channelName,
+            callerId: data.callerId,
+            calleeId: data.calleeId,
+            requestId: data.requestId,
+            createdAt: data.createdAt?.toDate?.()?.toISOString() ?? data.createdAt,
+            startedAt: data.startedAt?.toDate?.()?.toISOString() ?? data.startedAt,
+            endedAt: data.endedAt?.toDate?.()?.toISOString() ?? data.endedAt,
+            expiresAt: data.expiresAt?.toDate?.()?.toISOString() ?? data.expiresAt,
+          });
+        }
+      }, (err) => {
+        console.warn('Firestore call session listener error:', err);
+        // Fall back to REST polling if Firestore fails
+        if (!fallbackInterval) {
+          fallbackInterval = setInterval(async () => {
+            try {
+              const response = await this.getCallSessionStatus(callId);
+              if (response.success && callback) {
+                callback(response);
+              }
+            } catch (err) {
+              console.warn('Call session polling fallback error:', err);
+            }
+          }, 3000);
+        }
+      });
+    } catch (err) {
+      console.warn('Failed to attach Firestore listener, falling back to polling:', err);
+      fallbackInterval = setInterval(async () => {
+        try {
+          const response = await this.getCallSessionStatus(callId);
+          if (response.success && callback) {
+            callback(response);
+          }
+        } catch (err) {
+          console.warn('Call session polling fallback error:', err);
+        }
+      }, 3000);
+    }
+
+    return () => {
+      if (unsubscribe) {
+        try { unsubscribe(); } catch (e) { console.warn('Error unsubscribing:', e); }
+      }
+      if (fallbackInterval) {
+        clearInterval(fallbackInterval);
+      }
+    };
   }
 
   // --- Agora RTC Token ---
