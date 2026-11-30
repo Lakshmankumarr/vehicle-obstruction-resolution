@@ -1,356 +1,203 @@
-# FreeWay Community
+# FreeWay Community — Vehicle Obstruction Resolution Platform
 
-A privacy-focused mobile application that resolves vehicle blocking issues through automated license plate recognition and notification-based communication.
+A privacy-focused mobile platform that resolves vehicle blocking issues end-to-end: identify the blocking vehicle, notify its registered owner in real time, coordinate a response, and talk it through on a **free in-app VoIP voice call** — all without anyone exposing a phone number.
+
+**Current status: fully working end-to-end** — obstruction requests, FCM data-only notifications, Notifee full-screen/lock-screen incoming call alerts with looping ringtone + vibration, and Agora RTC voice calling between two devices.
 
 ## 🎯 Overview
 
-FreeWay Community enables users to identify blocking vehicles via image capture or manual entry, then sends call requests to vehicle owners without exposing personal contact information. Built with React Native frontend and Python FastAPI backend, the application integrates ALPR technology for automatic vehicle number extraction and Firebase Cloud Messaging for real-time notifications.
+1. A **sender** whose way is blocked enters (or ALPR-scans) the blocking vehicle's plate.
+2. The **FastAPI backend** looks up the registered owner, creates a request in SQLite/Firestore, and fires a **data-only FCM** notification.
+3. The **owner's device** (foreground, backgrounded, or killed) shows a **full-screen incoming-call-style alert** via Notifee with looping ringtone and vibration.
+4. The owner **accepts**, which unlocks a **free Agora RTC voice call** between both parties over an ephemeral channel (`callId`) — no phone numbers involved anywhere.
+5. Either party marks the obstruction **resolved**; both receive completion notifications.
 
-## ✨ Features
+## ✨ What's Working
 
-### Core Functionality
-- 🔐 **Secure Authentication** - JWT-based user registration and login
-- 📸 **Vehicle Identification** - Camera capture with ALPR or manual entry
-- 📱 **Call Requests** - Send notification-based requests to vehicle owners
-- 🔔 **Push Notifications** - Real-time Firebase Cloud Messaging
-- 📊 **Request History** - Track sent and received requests with pagination
-- 🚫 **Abuse Reporting** - Report spam and harassment with automatic detection
-- ⏱️ **Rate Limiting** - 10 requests/hour, 50 requests/day per user
-- 🔒 **Privacy First** - Vehicle number masking, no phone number sharing
+### Core Platform
+- 🔐 **JWT authentication** — register/login by vehicle number + password, bcrypt hashing, token persistence across restarts
+- 🚗 **Vehicle identification** — manual plate entry (ALPR provider pluggable: mock / Plate Recognizer / OpenALPR)
+- 📨 **Obstruction requests** — create → notified → acknowledged → on-my-way → resolved/cancelled/expired, with 30-minute auto-expiry and cooldown-based duplicate prevention
+- 📊 **Request history** — combined sent/received feed with live polling while requests are active
+- 🚩 **Abuse reporting & moderation** — reports, strike counting, rate limiting (30/hr, 150/day), audit logging
 
-### Technical Features
-- 🖼️ **Image Preprocessing** - Automatic resize, grayscale, contrast enhancement
-- 🤖 **ALPR Integration** - OpenALPR for license plate recognition
-- ⚡ **Redis Caching** - Fast rate limiting and session management
-- 📝 **Audit Logging** - Complete action tracking for security
-- ⏰ **Auto-Expiration** - Requests expire after 30 minutes
-- 🔄 **Request Lifecycle** - PENDING → RESPONDED/EXPIRED states
+### Real-Time Notifications (FCM + Notifee)
+- 🔔 **Data-only FCM** payloads for `OBSTRUCTION_REQUEST`, `REQUEST_RESPONSE`, `INCOMING_CALL`, `CALL_TERMINATED`
+- 📞 **Full-screen incoming call UI** — Notifee `freeway_incoming_calls_v1` channel, `CALL` category, full-screen intent that wakes the lock screen (`showWhenLocked` + `turnScreenOn`)
+- 🔊 **Looping ringtone + vibration** — bundled `ringtone.wav` via Agora audio mixing, repeating vibration pattern
+- ✅ **Answer / Decline actions** directly from the notification shade, including when the app was killed
+- 🔁 **Cold-start recovery** — pending incoming call persisted in AsyncStorage so the CallScreen opens immediately after a full-screen launch
 
-## 🏗️ Architecture
+### Free VoIP Calling (Agora RTC)
+- 📞 **In-app voice calls** — `createAgoraRtcEngine`, `ChannelProfileCommunication`, audio-only (video disabled)
+- 🔑 **Secured-mode tokens** — backend `GET /api/v1/agora/token` returns short-lived `Role_Publisher` RTC tokens (3600s); the **App Certificate never leaves the server**
+- 🎙️ **Call controls** — mute/unmute, end call, remote-user join/leave detection, clean `leaveChannel()` + `release()` teardown
+- 💰 **Permanently free** — Agora free plan: 10,000 voice minutes/month, recurring, no credit card
+- 🙈 **True privacy** — callers see only anonymous IDs (`FW-xxxxxxxx`); no `phoneNumber` is stored, transmitted, or dialed
+
+### Infrastructure
+- ⚡ **FastAPI + SQLite** (zero-config local dev; Postgres-ready via `DATABASE_URL`)
+- 🔥 **Firebase Spark (free) plan only** — Firestore for request/call-state sync, FCM for push. **No paid Blaze Cloud Functions required** — call signaling is client-managed; FCM is sent from the Python backend
+- 🧪 **22 passing backend tests** covering auth, requests, vehicles, e2e flow
+
+## 🏗️ End-to-End Architecture
 
 ```
-┌─────────────────┐
-│  React Native   │
-│   Mobile App    │
-└────────┬────────┘
-         │ HTTPS/REST API
-         ▼
-┌─────────────────┐      ┌──────────────┐
-│   FastAPI       │─────▶│  PostgreSQL  │
-│   Backend       │      │   Database   │
-└────────┬────────┘      └──────────────┘
-         │
-         ├─────▶ Redis (Rate Limiting)
-         ├─────▶ OpenALPR (Plate Recognition)
-         └─────▶ Firebase (Push Notifications)
+┌──────────────────────┐         ┌──────────────────────────┐
+│  FreewayApp (Expo)   │  HTTPS  │   FastAPI Backend :8000  │
+│  React Native 0.88   │────────▶│   (uvicorn, SQLite)      │
+└──────────┬───────────┘         └──────┬───────────┬───────┘
+           │                            │           │
+           │ FCM data-only push         │ write     │ RTC token
+           ▼                            ▼           ▼
+   ┌───────────────┐          ┌──────────────┐  ┌──────────────┐
+   │ Firebase FCM  │          │   SQLite     │  │ Agora Token  │
+   │ (free plan)   │          │ freeway.db   │  │  Builder     │
+   └───────┬───────┘          └──────────────┘  └──────────────┘
+           │ INCOMING_CALL data payload
+           ▼
+   ┌───────────────────────────────────────────┐
+   │  Notifee full-screen notification         │
+   │  (ringtone loop + vibration + lockscreen) │
+   └───────────────────┬───────────────────────┘
+                       │ Answer
+                       ▼
+        ┌──────────────────────────────┐
+        │  Agora RTC voice channel     │
+        │  (channelName = callId)      │◀──── both devices join with
+        └──────────────────────────────┘      backend-issued tokens
 ```
 
-## 📋 Prerequisites
+### Notification & Call Flow (sequence)
 
-- **Python** 3.9+
-- **Node.js** 18+
-- **PostgreSQL** 13+
-- **Redis** 6+
-- **Android Studio** (for Android) or **Xcode** (for iOS)
-- **OpenALPR** (optional, for real plate recognition)
-
-## 🚀 Quick Start
-
-### Option 1: Using Quick Start Script
-
-**Linux/Mac:**
-```bash
-chmod +x quick-start.sh
-./quick-start.sh
+```
+Sender                Backend                    FCM            Receiver
+  │ create request ────▶│                          │                │
+  │                     │ insert request (SQLite)  │                │
+  │                     │ sync doc (Firestore)     │                │
+  │                     │── OBSTRUCTION_REQUEST ──▶│── data push ──▶│
+  │                     │                          │      Notifee full-screen alert
+  │                     │                          │      (ringtone loop + vibrate)
+  │                     │◀──────────────────────────────── accept ──│
+  │                     │ status=ACTIVE            │                │
+  │ ◀── REQUEST_RESPONSE ────────────────────────│                │
+  │                     │                          │                │
+  │ "Call Owner" ──────▶│ create CallSession       │                │
+  │                     │── INCOMING_CALL ────────▶│── data push ──▶│
+  │ GET /agora/token ──▶│ (Role_Publisher, 3600s)  │                │
+  │ ◀── {token,appId} ──│                          │                │
+  │ joinChannel(callId) │                          │ joinChannel(callId)
+  │ ═════════════ Agora RTC voice channel established ═══════════│
+  │ end call ──────────▶│ terminate session ──────▶│─ CALL_TERMINATED ─▶
 ```
 
-**Windows:**
-```bash
-quick-start.bat
+## 🛠️ Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Mobile | React Native 0.88, Expo SDK 58 (prebuild/dev-client), React Navigation 6 |
+| Voice | Agora RTC (`react-native-agora` 4.x) — free plan, secured mode |
+| Notifications | Firebase Cloud Messaging (data-only), Notifee 9.x full-screen alerts |
+| Backend | Python 3.11, FastAPI, Uvicorn, SQLAlchemy 2 |
+| Database | SQLite (`freeway.db`, dev) / PostgreSQL-ready |
+| Sync | Firebase Firestore (free Spark plan, security rules included) |
+| Auth | JWT (HS256), bcrypt |
+| Caching | Redis (optional, graceful in-memory fallback) |
+| Push infra | firebase-admin 6.x (token sends from Python — no Blaze needed) |
+
+## 📁 Project Layout
+
+```
+FreewayApp/                 # React Native / Expo mobile app
+  src/api/client.js         # API client (USB-debugging aware base URL)
+  src/services/notificationService.js  # FCM + Notifee incoming-call engine
+  src/screens/main/CallScreen.js       # Agora RTC voice call UI
+  android/                  # Native Android project (permissions, ringtone.wav)
+backend/                    # FastAPI backend
+  app/api/v1/endpoints/     # auth, request, vehicle, call_session, agora, ...
+  app/services/             # call_service, agora_service, notification_service, ...
+  credentials/              # firebase service account (gitignored — local only)
+  functions/                # OPTIONAL Blaze-plan Cloud Functions (reference only)
+  firestore.rules           # Firestore security rules (Spark-plan compatible)
+DEPLOYMENT.md               # Full deployment guide
 ```
 
-### Option 2: Manual Setup
-
-#### Backend Setup
-
-```bash
-# Navigate to backend
-cd backend
-
-# Create virtual environment
-python -m venv venv
-
-# Activate virtual environment
-source venv/bin/activate  # Linux/Mac
-venv\Scripts\activate     # Windows
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Configure environment
-cp .env.example .env
-# Edit .env with your database credentials
-
-# Run migrations
-alembic upgrade head
-
-# Start server
-uvicorn main:app --reload
-```
-
-#### Mobile App Setup
-
-```bash
-# Navigate to mobile
-cd mobile
-
-# Install dependencies
-npm install
-
-# iOS only (Mac)
-cd ios && pod install && cd ..
-
-# Start Metro bundler
-npm start
-
-# Run on Android (in another terminal)
-npm run android
-
-# Run on iOS (in another terminal, Mac only)
-npm run ios
-```
-
-## 📖 Documentation
-
-- **[Complete Testing Guide](COMPLETE_TESTING_GUIDE.md)** - Step-by-step testing instructions
-- **[ALPR Setup Guide](backend/ALPR_SETUP.md)** - OpenALPR installation and configuration
-- **[ALPR Implementation Status](ALPR_IMPLEMENTATION_STATUS.md)** - Current ALPR status
-- **[Testing Without Firebase](mobile/TESTING_WITHOUT_FIREBASE.md)** - Test without push notifications
-- **[Design Document](.kiro/specs/freeway-community/design.md)** - System architecture and workflows
-- **[Requirements](.kiro/specs/freeway-community/requirements.md)** - Detailed requirements
-- **[Tasks](.kiro/specs/freeway-community/tasks.md)** - Implementation tasks
-
-## 🧪 Testing
-
-### Quick Test
-
-1. **Start Backend:**
-   ```bash
-   cd backend
-   source venv/bin/activate
-   uvicorn main:app --reload
-   ```
-
-2. **Start Mobile App:**
-   ```bash
-   cd mobile
-   npm start
-   npm run android  # or npm run ios
-   ```
-
-3. **Test Flow:**
-   - Register User A with vehicle MH12AB1234
-   - Register User B with vehicle MH12CD5678
-   - Login as User A
-   - Identify vehicle MH12CD5678
-   - Send call request
-   - Login as User B
-   - View and respond to request
-
-### Run Tests
-
-```bash
-# Backend tests
-cd backend
-pytest
-
-# Mobile tests
-cd mobile
-npm test
-```
-
-## 🔧 Configuration
-
-### Backend (.env)
-
-```bash
-# Database
-DATABASE_URL=postgresql://user:password@localhost:5432/freeway_community
-
-# Redis
-REDIS_URL=redis://localhost:6379
-
-# JWT
-JWT_SECRET_KEY=your-secret-key-here
-JWT_ALGORITHM=HS256
-JWT_EXPIRATION_DAYS=7
-
-# Firebase (optional)
-FIREBASE_CREDENTIALS_PATH=path/to/firebase-credentials.json
-```
-
-### Mobile (src/services/api.ts)
-
-```typescript
-// For local testing
-const API_BASE_URL = 'http://localhost:8000/api';
-
-// For device testing (use your computer's IP)
-const API_BASE_URL = 'http://192.168.1.100:8000/api';
-```
-
-## 📱 Mobile App Features
-
-### Screens Implemented
-- ✅ Login Screen
-- ✅ Registration Screen
-- ✅ Home Screen
-- ✅ Vehicle Identification Screen
-- ✅ Manual Vehicle Entry Screen
-- ✅ Call Request Screen
-- ✅ Request Status Screen
-- ✅ Request History Screen
-- ✅ Request Response Screen
-- ✅ Report User Screen
-- ✅ Profile/Settings Screen
-
-### Services Implemented
-- ✅ API Service (Axios with interceptors)
-- ✅ Storage Service (Secure keychain)
-- ✅ Notification Service (Firebase Cloud Messaging)
-- ✅ Navigation Service (React Navigation)
-- ✅ Authentication Context (JWT management)
-
-## 🔐 Security Features
-
-- **JWT Authentication** - Secure token-based auth with 7-day expiration
-- **Password Hashing** - bcrypt with 10 salt rounds
-- **Rate Limiting** - Redis-based distributed rate limiting
-- **Vehicle Masking** - Privacy-focused number masking (MH****1234)
-- **Image Deletion** - Immediate deletion after ALPR processing
-- **Audit Logging** - Complete action tracking
-- **Input Validation** - Comprehensive request validation
-- **HTTPS Only** - Secure communication (production)
-
-## 📊 API Endpoints
-
-### Authentication
-- `POST /api/auth/register` - User registration
-- `POST /api/auth/login` - User login
-
-### Vehicle
-- `POST /api/vehicle/identify` - Identify vehicle (image or manual)
-
-### Requests
-- `POST /api/request/create` - Create call request
-- `POST /api/request/respond` - Respond to request
-- `GET /api/request/history` - Get request history
-
-### Notifications
-- `POST /api/notification/register` - Register FCM device token
-
-### Reports
-- `POST /api/report/create` - Report user abuse
-
-## 🐛 Troubleshooting
-
-### Backend Issues
-
-**Database connection error:**
-```bash
-# Check PostgreSQL is running
-sudo service postgresql status
-
-# Test connection
-psql -U user -d freeway_community
-```
-
-**Redis connection error:**
-```bash
-# Check Redis is running
-redis-cli ping  # Should return PONG
-```
-
-### Mobile App Issues
-
-**Cannot connect to backend:**
-- Use your computer's IP address, not `localhost` for physical devices
-- Check firewall allows port 8000
-- Verify backend is running: `curl http://localhost:8000/health`
-
-**Build errors:**
-```bash
-# Clear cache
-npm start -- --reset-cache
-
-# Clean build
-cd android && ./gradlew clean && cd ..
-npm run android
-```
-
-## 🚀 Production Deployment
+## 🚀 Setup & Testing
 
 ### Backend
+```bash
+cd backend
+python -m venv venv && venv\Scripts\activate   # Windows
+pip install -r requirements.txt
+copy .env.example .env    # then fill: AGORA_APP_ID, AGORA_APP_CERTIFICATE,
+                          # FIREBASE_CREDENTIALS_PATH, SECRET_KEY
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+Verify: `curl http://localhost:8000/api/v1/health`
 
-1. **Set up production database**
-2. **Configure environment variables**
-3. **Install OpenALPR**
-4. **Set up Firebase**
-5. **Deploy with Docker:**
-   ```bash
-   docker-compose up -d
-   ```
+### Mobile (physical Android device, USB debugging — recommended)
+```bash
+cd FreewayApp
+npm install
+# .env: EXPO_PUBLIC_API_URL=http://127.0.0.1:8000
+#       EXPO_PUBLIC_AGORA_APP_ID=<your agora app id>
+npm run start:usb       # adb reverse 8081 + 8000, Metro on localhost
+npx expo run:android    # build & install dev client
+```
+`adb reverse` routes device `localhost:8000` → PC `localhost:8000` over USB, bypassing Wi-Fi/firewall issues entirely.
 
-### Mobile App
+### Firebase & Agora configuration
+1. **Agora** (console.agora.io): create *Voice Call* project in **Secured Mode (App ID + Primary Certificate)**. App ID → `FreewayApp/.env`, App ID + Certificate → `backend/.env`.
+2. **Firebase** (console.firebase.google.com/project/free-community-ea18c): enable Firestore + Cloud Messaging, download `google-services.json` into `FreewayApp/`, deploy rules: `firebase deploy --only firestore:rules,firestore:indexes`.
+3. Service account JSON goes in `backend/credentials/` (gitignored).
 
-1. **Add Firebase config files:**
-   - `mobile/android/app/google-services.json`
-   - `mobile/ios/FreewayCommunity/GoogleService-Info.plist`
+### Two-device test flow
+1. Register **User A** (vehicle `MH12AB1234`) and **User B** (vehicle `MH12CD5678`) on separate devices.
+2. As A: send an obstruction request for `MH12CD5678` → B gets a full-screen ringing alert even with the app killed.
+3. B taps **Answer** → request status syncs to `ACKNOWLEDGED` on A's screen within seconds.
+4. As A: tap **📞 Call Owner (VoIP)** → both phones join the Agora channel and can talk; mute/end work on either side.
+5. Either party taps **Mark as Resolved** → completion notification on the other device.
 
-2. **Update API URL** to production server
+### Run backend tests
+```bash
+cd backend && python -m pytest tests/ -v
+```
 
-3. **Build release:**
-   ```bash
-   # Android
-   cd android
-   ./gradlew assembleRelease
-   
-   # iOS
-   # Open in Xcode and archive
-   ```
+## 📡 Key API Endpoints
 
-## 📈 Performance
+| Endpoint | Purpose |
+|----------|---------|
+| `POST /api/v1/auth/register` / `login` | JWT auth |
+| `POST /api/v1/request/` | Create obstruction request (+ FCM to owner) |
+| `POST /api/v1/request/respond` | Owner responds (ACKNOWLEDGED / MOVING / CANNOT_MOVE) |
+| `POST /api/v1/request/{id}/resolve` / `cancel` | Close a request |
+| `GET  /api/v1/request/history` | Sent + received requests |
+| `POST /api/v1/call/session` | Create VoIP call session (accepted requests only) |
+| `POST /api/v1/call/session/accept` / `terminate` | Call lifecycle |
+| `GET  /api/v1/agora/token?channelName=&uid=` | Short-lived RTC token (auth required) |
+| `POST /api/v1/notification/device-token` | Register FCM token |
 
-- **API Response Time:** <200ms (p95)
-- **ALPR Processing:** 1-3 seconds per image
-- **Database Queries:** <100ms (p95)
-- **Rate Limits:** 10/hour, 50/day per user
-- **Request Expiration:** 30 minutes
+## 🔒 Privacy & Security Model
 
-## 🤝 Contributing
+- **No phone numbers anywhere** — calling is by Firebase `userId` + ephemeral `callId` channels; users see only masked anonymous IDs
+- **Vehicle plate masking** (`MH****1234`) in all shared surfaces
+- **Agora Secured Mode** — App Certificate lives only in `backend/.env`; clients hold tokens for ≤1 hour
+- **Service account & certificates gitignored** — `.env`, `credentials/` never committed
+- Firestore security rules restrict request/call documents to their participants
+- Rate limiting + cooldowns prevent request spam; audit log records sensitive actions
 
-This is a final year project. For questions or issues, please refer to the documentation.
+## 📋 Remaining Items
 
-## 📄 License
+- [ ] Replace REST polling in `subscribeToCallSession` with native Firestore `onSnapshot` listeners for sub-second call-state sync
+- [ ] Firestore security-rule hardening pass with integration tests against the emulator
+- [ ] iOS build parity (Notifee + Agora config for iOS)
+- [ ] Release keystore for signed production APKs (EAS build profile)
+- [ ] Optional: App Check enforcement on Firestore + backend
 
-This project is part of a final year academic project.
+## 🤝 Contributing / Support
 
-## 🙏 Acknowledgments
-
-- **OpenALPR** - License plate recognition
-- **Firebase** - Push notifications
-- **FastAPI** - Backend framework
-- **React Native** - Mobile framework
-- **PostgreSQL** - Database
-- **Redis** - Caching and rate limiting
-
-## 📞 Support
-
-For detailed instructions, see:
-- [Complete Testing Guide](COMPLETE_TESTING_GUIDE.md)
-- [ALPR Setup Guide](backend/ALPR_SETUP.md)
-- [Design Document](.kiro/specs/freeway-community/design.md)
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the full deployment guide, and `.kiro/specs/freeway-community/` for the requirements and design documents.
 
 ---
 
-**Built with ❤️ for solving real-world parking problems**
+**Built with ❤️ for solving real-world parking problems — 100% free-tier infrastructure.**
