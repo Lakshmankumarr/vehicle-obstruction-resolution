@@ -39,8 +39,8 @@ class Settings(BaseSettings):
     REDIS_SOCKET_TIMEOUT: float = 2.0
     
     # Push Notifications
-    NOTIFICATION_PROVIDER: str = "mock"  # "mock", "console", "firebase"
-    FIREBASE_CREDENTIALS_PATH: Optional[str] = None
+    NOTIFICATION_PROVIDER: str = "firebase"  # "mock", "console", "firebase"
+    FIREBASE_CREDENTIALS_PATH: Optional[str] = "credentials/firebase_service_account.json"
     
     # ALPR (Automatic License Plate Recognition)
     ALPR_PROVIDER: str = "mock"  # "mock", "plate_recognizer", "openalpr"
@@ -48,7 +48,12 @@ class Settings(BaseSettings):
     PLATE_RECOGNIZER_API_KEY: Optional[str] = None
     OPENALPR_SECRET_KEY: Optional[str] = None
     ALPR_CONFIDENCE_THRESHOLD: float = 70.0
-    
+
+    # Agora RTC (Voice Calling - Secured Mode)
+    AGORA_APP_ID: Optional[str] = None
+    AGORA_APP_CERTIFICATE: Optional[str] = None
+    AGORA_TOKEN_EXPIRY_SECONDS: int = 3600
+
     # Image Settings
     MAX_IMAGE_SIZE_MB: int = 10  # Section 99 Issue 31: Enforced during upload
     MAX_IMAGE_DIMENSION: int = 1920

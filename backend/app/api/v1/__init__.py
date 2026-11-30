@@ -13,6 +13,8 @@ from app.api.v1.endpoints import (
     admin,
     health,
     gdpr,
+    call_session,
+    agora,
 )
 
 api_router = APIRouter()
@@ -26,3 +28,5 @@ api_router.include_router(report.router, prefix="/report", tags=["Abuse & Report
 api_router.include_router(admin.router, prefix="/admin", tags=["Admin & Moderation"])
 api_router.include_router(health.router, tags=["Health"])
 api_router.include_router(gdpr.router, prefix="/gdpr", tags=["GDPR Compliance"])
+api_router.include_router(call_session.router, prefix="/call", tags=["Masked Calls"])
+api_router.include_router(agora.router, prefix="/agora", tags=["Agora RTC"])

@@ -1,4 +1,4 @@
-"""
+﻿"""
 Firebase Cloud Messaging service
 Validates: Requirements 10.1, 16.1, 16.2, 16.3
 """
@@ -80,16 +80,24 @@ class FirebaseService:
             return False
 
         try:
+            str_data = {str(k): str(v) for k, v in (data or {}).items() if v is not None}
+            msg_type = str_data.get("type", "")
+            is_call_event = msg_type in ("INCOMING_CALL", "CALL_TERMINATED")
+            if is_call_event:
+                str_data.setdefault("title", title)
+                str_data.setdefault("body", body)
+
             message = messaging.Message(
-                notification=messaging.Notification(
+                notification=None if is_call_event else messaging.Notification(
                     title=title,
                     body=body,
                 ),
-                data=data or {},
+                data=str_data,
                 token=token,
                 android=messaging.AndroidConfig(
                     priority="high",
-                    notification=messaging.AndroidNotification(
+                    ttl=30 if is_call_event else None,
+                    notification=None if is_call_event else messaging.AndroidNotification(
                         channel_id="freeway_notifications",
                         priority="high",
                         default_sound=True,

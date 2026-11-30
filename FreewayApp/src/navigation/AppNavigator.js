@@ -19,6 +19,7 @@ import TabNavigator from './TabNavigator';
 import NewRequestScreen from '../screens/main/NewRequestScreen';
 import RequestDetailScreen from '../screens/main/RequestDetailScreen';
 import ReportUserScreen from '../screens/main/ReportUserScreen';
+import CallScreen from '../screens/main/CallScreen';
 
 import { colors } from '../theme';
 
@@ -58,6 +59,11 @@ export default function AppNavigator() {
             name="RequestDetail"
             component={RequestDetailScreen}
             options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="CallScreen"
+            component={CallScreen}
+            options={{ animation: 'slide_from_left' }}
           />
           <Stack.Screen
             name="ReportUser"

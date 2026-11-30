@@ -1,7 +1,7 @@
-/**
+﻿/**
  * FreeWay Community — RequestDetailScreen
  * Live view of a single request with action buttons for both parties.
- * Auto-refreshes every 15 seconds while the request is active.
+ * Auto-refreshes every 4 seconds while the request is active.
  */
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -18,6 +18,25 @@ import { colors, spacing, radius } from '../../theme';
 
 const ACTIVE_STATUSES = ['PENDING', 'NOTIFIED', 'ACKNOWLEDGED', 'MOVING', 'ON_MY_WAY', 'CANNOT_MOVE'];
 
+const RESPONSE_STATUSES = ['ACKNOWLEDGED', 'ON_MY_WAY', 'MOVING', 'CANNOT_MOVE'];
+
+const formatErrorMessage = (err, fallback = 'Something went wrong.') => {
+  const detail = err?.response?.data?.detail ?? err?.detail ?? err?.message;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        const field = Array.isArray(item?.loc) ? item.loc[item.loc.length - 1] : null;
+        return field ? `${field}: ${item.msg}` : item?.msg || JSON.stringify(item);
+      })
+      .join('\n');
+  }
+  if (detail && typeof detail === 'object') {
+    return detail.msg || JSON.stringify(detail);
+  }
+  return detail || fallback;
+};
+
 export default function RequestDetailScreen({ route, navigation }) {
   const { requestId, request: initialRequest } = route.params;
   const { user } = useAuth();
@@ -27,6 +46,8 @@ export default function RequestDetailScreen({ route, navigation }) {
   const [responseMsg, setResponseMsg] = useState('');
   const [etaMinutes, setEtaMinutes] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
+  const [callLoading, setCallLoading] = useState(false);
+  const [activeCall, setActiveCall] = useState(null);
   const pollRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -58,6 +79,30 @@ export default function RequestDetailScreen({ route, navigation }) {
     setRefreshing(false);
   };
 
+  const handleInitiateCall = async () => {
+    if (!request) return;
+    setCallLoading(true);
+    try {
+      const response = await api.createCallSession(
+        request.id,
+        request.response || 'ACKNOWLEDGED',
+      );
+      if (response.success && response.callId) {
+        setActiveCall(response.callId);
+        navigation.navigate('CallScreen', {
+          callId: response.callId,
+          callerId: response.callerId || response.maskedCallerId,
+          calleeId: response.calleeId || response.maskedCalleeId,
+          isCaller: true,
+        });
+      }
+    } catch (err) {
+      Alert.alert('Error', formatErrorMessage(err, 'Could not initiate call session.'));
+    } finally {
+      setCallLoading(false);
+    }
+  };
+
   const isRequester = (user?.id === (request?.requesterId || request?.requester_id)) || Boolean(request?.isRequester);
   const isBlocked = ACTIVE_STATUSES.includes(request?.status);
 
@@ -69,11 +114,11 @@ export default function RequestDetailScreen({ route, navigation }) {
         requestId,
         response,
         responseMsg || null,
-        etaMinutes ? parseInt(etaMinutes) : null,
+        etaMinutes ? parseInt(etaMinutes, 10) : null,
       );
       await load();
     } catch (err) {
-      Alert.alert('Error', err.message);
+      Alert.alert('Error', formatErrorMessage(err));
     } finally {
       setActionLoading(false);
     }
@@ -83,10 +128,10 @@ export default function RequestDetailScreen({ route, navigation }) {
     Alert.alert('Mark as Resolved?', 'Confirm that the vehicle has moved.', [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Resolved ✅', onPress: async () => {
+        text: 'Resolved', onPress: async () => {
           setActionLoading(true);
           try { await api.resolveRequest(requestId); await load(); }
-          catch (err) { Alert.alert('Error', err.message); }
+          catch (err) { Alert.alert('Error', formatErrorMessage(err)); }
           finally { setActionLoading(false); }
         },
       },
@@ -100,7 +145,7 @@ export default function RequestDetailScreen({ route, navigation }) {
         text: 'Cancel Request', style: 'destructive', onPress: async () => {
           setActionLoading(true);
           try { await api.cancelRequest(requestId); await load(); }
-          catch (err) { Alert.alert('Error', err.message); }
+          catch (err) { Alert.alert('Error', formatErrorMessage(err)); }
           finally { setActionLoading(false); }
         },
       },
@@ -122,7 +167,13 @@ export default function RequestDetailScreen({ route, navigation }) {
     <ScrollView
       style={styles.root}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={colors.primary}
+        />
+      }
     >
       {/* Back */}
       <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backWrap}>
@@ -182,6 +233,7 @@ export default function RequestDetailScreen({ route, navigation }) {
       {!isRequester && isBlocked && (
         <Card style={styles.actionCard}>
           <Text style={styles.actionTitle}>Your Response</Text>
+          <Text style={styles.actionSub}>You have received an obstruction request</Text>
           <TextInput
             style={styles.responseInput}
             value={responseMsg}
@@ -201,7 +253,7 @@ export default function RequestDetailScreen({ route, navigation }) {
 
           <View style={styles.buttonRow}>
             <Button
-              title="✅ Acknowledged"
+              title="Acknowledged"
               onPress={() => handleRespond('ACKNOWLEDGED')}
               variant="secondary"
               loading={actionLoading}
@@ -209,7 +261,7 @@ export default function RequestDetailScreen({ route, navigation }) {
               fullWidth={false}
             />
             <Button
-              title="🚗 I'm Moving"
+              title="I'm Moving"
               onPress={() => handleRespond('MOVING')}
               variant="primary"
               loading={actionLoading}
@@ -219,7 +271,7 @@ export default function RequestDetailScreen({ route, navigation }) {
           </View>
 
           <Button
-            title="🚫 Cannot Move Right Now"
+            title="Cannot Move Right Now"
             onPress={() => handleRespond('CANNOT_MOVE')}
             variant="ghost"
             loading={actionLoading}
@@ -233,13 +285,20 @@ export default function RequestDetailScreen({ route, navigation }) {
         <Card style={styles.actionCard}>
           <Text style={styles.actionTitle}>Manage Request</Text>
           <Button
-            title="✅ Mark as Resolved"
+            title="Request In-App Call"
+            onPress={handleInitiateCall}
+            variant="primary"
+            loading={callLoading}
+            style={{ marginBottom: spacing.sm }}
+          />
+          <Button
+            title="Mark as Resolved"
             onPress={handleResolve}
             loading={actionLoading}
             style={{ marginBottom: spacing.sm }}
           />
           <Button
-            title="❌ Cancel Request"
+            title="Cancel Request"
             onPress={handleCancel}
             variant="danger"
             loading={actionLoading}
@@ -247,10 +306,25 @@ export default function RequestDetailScreen({ route, navigation }) {
         </Card>
       )}
 
+      {/* Call Actions for the REQUESTER when request is accepted */}
+      {isRequester && RESPONSE_STATUSES.includes(request?.status) && !callLoading && (
+        <Card style={styles.actionCard}>
+          <Text style={styles.actionTitle}>Secure Communication</Text>
+          <Text style={styles.actionSub}>Request accepted. Start a free in-app voice call.</Text>
+          <Button
+            title="Call Owner (VoIP)"
+            onPress={handleInitiateCall}
+            variant="primary"
+            loading={callLoading}
+            style={{ marginBottom: spacing.sm }}
+          />
+        </Card>
+      )}
+
       {/* Report */}
       {isRequester && (
         <TouchableOpacity style={styles.reportLink} onPress={handleReport}>
-          <Text style={styles.reportText}>🚩 Report Abuse / Misconduct</Text>
+          <Text style={styles.reportText}>Report Abuse / Misconduct</Text>
         </TouchableOpacity>
       )}
     </ScrollView>
@@ -285,7 +359,8 @@ const styles = StyleSheet.create({
   eta: { fontSize: 13, color: colors.warning, marginTop: 4 },
 
   actionCard: { marginBottom: spacing.md },
-  actionTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginBottom: spacing.md },
+  actionTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginBottom: spacing.xs },
+  actionSub: { fontSize: 13, color: colors.textMuted, marginBottom: spacing.md },
   responseInput: {
     backgroundColor: colors.inputBg,
     borderRadius: radius.md,
@@ -302,3 +377,4 @@ const styles = StyleSheet.create({
   reportLink: { alignItems: 'center', paddingVertical: spacing.md },
   reportText: { color: colors.danger, fontSize: 13, fontWeight: '600' },
 });
+
