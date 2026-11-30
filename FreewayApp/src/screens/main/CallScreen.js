@@ -7,6 +7,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View, Text, StyleSheet, Alert, TouchableOpacity,
   Platform, PermissionsAndroid, Vibration, Image,
+  Animated, Easing,
 } from 'react-native';
 import { api } from '../../api/client';
 import { Button } from '../../components/Button';
@@ -15,6 +16,7 @@ import {
   createAgoraRtcEngine,
   ChannelProfileType,
   ClientRoleType,
+  ConnectionStateType,
 } from 'react-native-agora';
 
 const CALL_STATUS_RINGING = 'RINGING';
@@ -35,6 +37,12 @@ const formatErrorMessage = (err, fallback = 'Something went wrong.') => {
   return fallback;
 };
 
+const formatDuration = (seconds) => {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+};
+
 export default function VoiceCallScreen({ route, navigation }) {
   const { callId, callerId, calleeId, isCaller = false } = route.params || {};
   const [callStatus, setCallStatus] = useState(CALL_STATUS_RINGING);
@@ -42,11 +50,16 @@ export default function VoiceCallScreen({ route, navigation }) {
   const [loading, setLoading] = useState(false);
   const [callActive, setCallActive] = useState(false);
   const [micEnabled, setMicEnabled] = useState(true);
+  const [callDuration, setCallDuration] = useState(0);
+  const [connectionState, setConnectionState] = useState('connecting');
   const engineRef = useRef(null);
   const ringerEngineRef = useRef(null);
   const statusUnsubscribe = useRef(null);
   const isMounted = useRef(true);
   const endedRef = useRef(false);
+  const durationTimerRef = useRef(null);
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const pulseAnim = useRef(new Animated.Value(0)).current;
 
   const stopRinging = useCallback(() => {
     try {
@@ -132,6 +145,12 @@ export default function VoiceCallScreen({ route, navigation }) {
 
     stopRinging();
     setCallActive(false);
+    // Fade out the duration/connection UI
+    Animated.timing(fadeAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
     leaveAndDestroyEngine();
     if (isMounted.current) {
       setCallStatus(reason === 'declined' ? CALL_STATUS_DECLINED : CALL_STATUS_ENDED);
@@ -176,11 +195,20 @@ export default function VoiceCallScreen({ route, navigation }) {
         onJoinChannelSuccess: () => {
           if (!isMounted.current) return;
           setCallActive(true);
+          setConnectionState('connected');
+          // Start duration timer
+          if (durationTimerRef.current) clearInterval(durationTimerRef.current);
+          durationTimerRef.current = setInterval(() => {
+            if (isMounted.current && callActive) {
+              setCallDuration((prev) => prev + 1);
+            }
+          }, 1000);
         },
         onUserJoined: (_connection, remoteUid) => {
           if (!isMounted.current) return;
           console.log('Remote user joined Agora channel:', remoteUid);
           setCallStatus(CALL_STATUS_ACTIVE);
+          setConnectionState('connected');
         },
         onUserOffline: (_connection, remoteUid) => {
           if (!isMounted.current) return;
@@ -189,6 +217,18 @@ export default function VoiceCallScreen({ route, navigation }) {
         },
         onError: (err, msg) => {
           console.warn('Agora RTC error:', err, msg);
+        },
+        onConnectionStateChanged: (state, reason) => {
+          if (!isMounted.current) return;
+          console.log('Agora connection state:', state, reason);
+          const stateMap = {
+            [ConnectionStateType.ConnectionStateDisconnected]: 'disconnected',
+            [ConnectionStateType.ConnectionStateConnecting]: 'connecting',
+            [ConnectionStateType.ConnectionStateConnected]: 'connected',
+            [ConnectionStateType.ConnectionStateReconnecting]: 'reconnecting',
+            [ConnectionStateType.ConnectionStateFailed]: 'failed',
+          };
+          setConnectionState(stateMap[state] || 'unknown');
         },
       });
 
@@ -213,6 +253,18 @@ export default function VoiceCallScreen({ route, navigation }) {
 
       engineRef.current = agoraEngine;
       setCallActive(true);
+      // Fade in the duration/connection UI
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+      // Fade in the duration/connection UI
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
       return true;
     } catch (error) {
       console.error('Failed to join Agora channel:', error);
@@ -238,6 +290,12 @@ export default function VoiceCallScreen({ route, navigation }) {
 
       setCallStatus(CALL_STATUS_ACTIVE);
       setIsIncoming(false);
+      // Fade in the duration/connection UI
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
     } catch (err) {
       Alert.alert('Error', formatErrorMessage(err, 'Could not accept call.'));
     } finally {
@@ -283,6 +341,27 @@ export default function VoiceCallScreen({ route, navigation }) {
     }
     return () => stopRinging();
   }, [isIncoming, callStatus, startRinging, stopRinging]);
+
+  // Pulse animation for active call indicator
+  useEffect(() => {
+    if (callStatus === CALL_STATUS_ACTIVE) {
+      Animated.loop(
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 800,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        })
+      ).start();
+    } else {
+      pulseAnim.stopAnimation();
+      pulseAnim.setValue(0);
+    }
+    return () => {
+      pulseAnim.stopAnimation();
+      pulseAnim.setValue(0);
+    };
+  }, [callStatus]);
 
   // Listen to Firestore call session status updates
   useEffect(() => {
@@ -384,6 +463,21 @@ export default function VoiceCallScreen({ route, navigation }) {
             ? `${isIncoming ? 'From' : 'Calling'}: ${displayPeerId}`
             : 'In-App Voice Call'}
         </Text>
+
+        {callStatus === CALL_STATUS_ACTIVE && (
+          <Animated.View style={[styles.durationWrap, { opacity: fadeAnim }]}>
+            <Animated.View style={[
+              styles.pulseDot,
+              { opacity: pulseAnim }
+            ]} />
+            <Text style={styles.durationText}>
+              {formatDuration(callDuration)}
+            </Text>
+            <Text style={styles.connectionText}>
+              {connectionState.charAt(0).toUpperCase() + connectionState.slice(1)}
+            </Text>
+          </Animated.View>
+        )}
 
         <Text style={styles.protectedNote}>
           🔒 100% Free In-App VoIP via Agora RTC • No phone numbers shared
@@ -511,5 +605,30 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     maxWidth: 280,
     lineHeight: 16,
+  },
+
+  durationWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  pulseDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.primary,
+  },
+  durationText: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    fontFamily: 'monospace',
+  },
+  connectionText: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    textTransform: 'capitalize',
   },
 });
