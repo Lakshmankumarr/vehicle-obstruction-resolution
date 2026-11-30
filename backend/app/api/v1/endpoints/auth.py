@@ -81,6 +81,7 @@ def register(req: RegisterRequest, db: Session = Depends(get_db)):
         userId=user.id,
         vehicleNumber=norm_plate,
         isPrimary=True,
+        isActive=True,
         vehicleType="CAR",
         registeredAt=now
     )

@@ -23,6 +23,7 @@ from app.utils.datetime import now_utc, format_ist, ensure_utc
 from app.utils.vehicle_validation import normalize_vehicle_number, mask_vehicle_number, validate_vehicle_format
 from app.services.rate_limit_service import rate_limit_service
 from app.services.notification_service import notification_service
+from app.services.firestore_service import firestore_service
 
 
 class RequestService:
@@ -149,6 +150,18 @@ class RequestService:
             message=req_record.message
         )
 
+        # 11. Sync to Firestore for real-time updates
+        firestore_service.sync_request({
+            "id": str(req_record.id),
+            "requesterId": str(req_record.requesterId),
+            "targetUserId": str(req_record.targetUserId),
+            "targetVehicle": norm_plate,
+            "status": req_record.status,
+            "message": req_record.message,
+            "createdAt": req_record.createdAt.isoformat() if req_record.createdAt else None,
+            "expiresAt": req_record.expiresAt.isoformat() if req_record.expiresAt else None,
+        })
+
         return {
             "success": True,
             "requestId": req_record.id,
@@ -206,6 +219,24 @@ class RequestService:
             )
 
         db.commit()
+
+        # Sync updated request to Firestore
+        firestore_service.sync_request({
+            "id": str(req.id),
+            "requesterId": str(req.requesterId),
+            "targetUserId": str(req.targetUserId),
+            "targetVehicle": req.targetVehicle,
+            "status": req.status,
+            "message": req.message,
+            "response": req.response,
+            "responseMessage": req.responseMessage,
+            "etaMinutes": req.etaMinutes,
+            "createdAt": req.createdAt.isoformat() if req.createdAt else None,
+            "expiresAt": req.expiresAt.isoformat() if req.expiresAt else None,
+            "respondedAt": req.respondedAt.isoformat() if req.respondedAt else None,
+            "resolvedAt": req.resolvedAt.isoformat() if req.resolvedAt else None,
+        })
+
         return {
             "success": True,
             "requestId": req.id,
@@ -227,6 +258,23 @@ class RequestService:
         req.resolvedAt = now
         db.commit()
 
+        # Sync updated request to Firestore
+        firestore_service.sync_request({
+            "id": str(req.id),
+            "requesterId": str(req.requesterId),
+            "targetUserId": str(req.targetUserId),
+            "targetVehicle": req.targetVehicle,
+            "status": req.status,
+            "message": req.message,
+            "response": req.response,
+            "responseMessage": req.responseMessage,
+            "etaMinutes": req.etaMinutes,
+            "createdAt": req.createdAt.isoformat() if req.createdAt else None,
+            "expiresAt": req.expiresAt.isoformat() if req.expiresAt else None,
+            "respondedAt": req.respondedAt.isoformat() if req.respondedAt else None,
+            "resolvedAt": req.resolvedAt.isoformat() if req.resolvedAt else None,
+        })
+
         return {
             "success": True,
             "requestId": req.id,
@@ -245,6 +293,23 @@ class RequestService:
 
         req.status = RequestStatus.CANCELLED.value
         db.commit()
+
+        # Sync updated request to Firestore
+        firestore_service.sync_request({
+            "id": str(req.id),
+            "requesterId": str(req.requesterId),
+            "targetUserId": str(req.targetUserId),
+            "targetVehicle": req.targetVehicle,
+            "status": req.status,
+            "message": req.message,
+            "response": req.response,
+            "responseMessage": req.responseMessage,
+            "etaMinutes": req.etaMinutes,
+            "createdAt": req.createdAt.isoformat() if req.createdAt else None,
+            "expiresAt": req.expiresAt.isoformat() if req.expiresAt else None,
+            "respondedAt": req.respondedAt.isoformat() if req.respondedAt else None,
+            "resolvedAt": req.resolvedAt.isoformat() if req.resolvedAt else None,
+        })
 
         return {
             "success": True,
