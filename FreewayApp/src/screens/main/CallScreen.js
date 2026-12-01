@@ -170,7 +170,6 @@ export default function VoiceCallScreen({ route, navigation }) {
   }, [stopRinging, leaveAndDestroyEngine, callId, navigation]);
 
   const joinChannel = useCallback(async () => {
-    stopRinging();
     if (engineRef.current) return true;
 
     try {
@@ -239,12 +238,16 @@ export default function VoiceCallScreen({ route, navigation }) {
       const channelName = String(callId);
       let token = '';
       try {
-        const tokenResponse = await api.getAgoraToken(channelName, 0);
+        const tokenResponse = await api.getAgoraToken(channelName, 0, { retries: 3 });
         if (tokenResponse?.token) {
           token = tokenResponse.token;
+        } else {
+          throw new Error('Failed to obtain Agora token');
         }
       } catch (tokenErr) {
-        console.warn('Failed to fetch Agora token, joining with empty token:', tokenErr);
+        console.error('Failed to fetch Agora token:', tokenErr);
+        Alert.alert('Error', 'Failed to obtain call token. Please check your connection and try again.');
+        return false;
       }
 
       agoraEngine.joinChannel(token, channelName, 0, {
@@ -278,7 +281,7 @@ export default function VoiceCallScreen({ route, navigation }) {
     stopRinging();
     setLoading(true);
     try {
-      const response = await api.acceptCallSession(callId);
+      const response = await api.acceptCallSession(callId, { retries: 2 });
       if (!response?.success) {
         throw new Error('Failed to accept call on server');
       }
@@ -301,7 +304,7 @@ export default function VoiceCallScreen({ route, navigation }) {
     } finally {
       setLoading(false);
     }
-  }, [stopRinging, callId, joinChannel]);
+  }, [callId, joinChannel]);
 
   // Callee declines incoming call
   const handleDeclineCall = useCallback(async () => {
@@ -309,10 +312,14 @@ export default function VoiceCallScreen({ route, navigation }) {
     setLoading(true);
     try {
       await handleCallEnded('declined', true);
+    } catch (err) {
+      console.warn('Error declining call:', err);
     } finally {
+      // Ensure engine and ringer are properly cleaned up
+      leaveAndDestroyEngine();
       setLoading(false);
     }
-  }, [stopRinging, handleCallEnded]);
+  }, [stopRinging, handleCallEnded, leaveAndDestroyEngine]);
 
   // End active or outgoing call
   const handleEndCall = useCallback(async () => {

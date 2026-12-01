@@ -234,6 +234,43 @@ export default function RequestDetailScreen({ route, navigation }) {
         <Card style={styles.actionCard}>
           <Text style={styles.actionTitle}>Your Response</Text>
           <Text style={styles.actionSub}>You have received an obstruction request</Text>
+
+          {/* Quick Reply Chips */}
+          <View style={styles.quickReplyRow}>
+            <Button
+              title="Moving in 2 min"
+              onPress={() => {
+                setResponseMsg('Moving in 2 minutes');
+                setEtaMinutes('2');
+                handleRespond('MOVING');
+              }}
+              variant="secondary"
+              size="sm"
+              style={styles.quickReplyBtn}
+            />
+            <Button
+              title="On my way"
+              onPress={() => {
+                setResponseMsg('On my way');
+                setEtaMinutes('5');
+                handleRespond('ON_MY_WAY');
+              }}
+              variant="primary"
+              size="sm"
+              style={styles.quickReplyBtn}
+            />
+            <Button
+              title="Can't move"
+              onPress={() => {
+                setResponseMsg('Cannot move right now');
+                handleRespond('CANNOT_MOVE');
+              }}
+              variant="ghost"
+              size="sm"
+              style={styles.quickReplyBtn}
+            />
+          </View>
+
           <TextInput
             style={styles.responseInput}
             value={responseMsg}
@@ -373,6 +410,9 @@ const styles = StyleSheet.create({
   },
   buttonRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.md, gap: spacing.sm },
   halfBtn: { flex: 1 },
+
+  quickReplyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
+  quickReplyBtn: { flex: 1, minWidth: 100 },
 
   reportLink: { alignItems: 'center', paddingVertical: spacing.md },
   reportText: { color: colors.danger, fontSize: 13, fontWeight: '600' },
