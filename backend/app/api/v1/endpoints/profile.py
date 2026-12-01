@@ -1,18 +1,46 @@
 """
-Profile endpoints for user information and rate limits
+Profile endpoints for user information, updates, and rate limits
 """
-from fastapi import APIRouter, Depends
+import re
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.api.dependencies import get_current_user
 from app.models.user import User
-from app.services.rate_limit_service import get_rate_limit_service
+from app.models.audit_log import ActionType
+from app.services.rate_limit_service import rate_limit_service
+from app.services.audit_service import audit_service
 from app.core.config import settings
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 
 router = APIRouter()
+
+
+class UpdateProfileRequest(BaseModel):
+    """Schema for updating user profile fields."""
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    phoneNumber: Optional[str] = Field(None, max_length=20)
+
+    @field_validator("phoneNumber")
+    @classmethod
+    def validate_phone(cls, v):
+        if v is None:
+            return v
+        digits = re.sub(r"\D", "", v)
+        if len(digits) < 10 or len(digits) > 13:
+            raise ValueError("Phone number must be 10-13 digits (E.164 / +91 format)")
+        return v.strip()
+
+
+class UpdateProfileResponse(BaseModel):
+    """Response confirming profile update."""
+    success: bool
+    message: str
+    name: Optional[str] = None
+    phoneNumber: Optional[str] = None
 
 
 class RateLimitInfo(BaseModel):
@@ -35,6 +63,66 @@ class ProfileResponse(BaseModel):
     rateLimits: RateLimitInfo
 
 
+@router.patch("/me", response_model=UpdateProfileResponse)
+async def update_profile(
+    req: UpdateProfileRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Update current user profile (name, phone number).
+    Phone numbers are normalized to +91XXXXXXXXXX format for India.
+    """
+    # Normalize phone to E.164-style +91 format
+    new_phone = None
+    if req.phoneNumber is not None:
+        digits = re.sub(r"\D", "", req.phoneNumber)
+        # Strip leading country code 91 if a 12-digit number was given
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        if len(digits) != 10:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Phone number must be a valid 10-digit Indian mobile number."
+            )
+        new_phone = f"+91{digits}"
+
+        # Check uniqueness against other users
+        existing = db.query(User).filter(
+            User.phoneNumber == new_phone,
+            User.id != current_user.id
+        ).first()
+        if existing:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Phone number is already associated with another account."
+            )
+
+    if req.name is not None:
+        current_user.name = req.name.strip()
+    if new_phone is not None:
+        current_user.phoneNumber = new_phone
+
+    audit_service.log_action(
+        db=db,
+        action=ActionType.USER_LOGIN.value,  # reuse generic action for profile updates
+        user_id=current_user.id,
+        resource_type="USER",
+        resource_id=str(current_user.id),
+        details="Profile updated (name/phone)"
+    )
+
+    db.commit()
+    db.refresh(current_user)
+
+    return UpdateProfileResponse(
+        success=True,
+        message="Profile updated successfully.",
+        name=current_user.name,
+        phoneNumber=current_user.phoneNumber,
+    )
+
+
 @router.get("/me", response_model=ProfileResponse)
 async def get_profile(
     current_user: User = Depends(get_current_user),
@@ -49,7 +137,6 @@ async def get_profile(
     from sqlalchemy import func
     
     # Get rate limit status from Redis
-    rate_limit_service = get_rate_limit_service()
     rate_status = rate_limit_service.check_rate_limit(current_user.id)
     
     # Calculate actual request counts from database

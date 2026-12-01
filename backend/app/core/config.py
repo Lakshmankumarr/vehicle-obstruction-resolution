@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # Push Notifications
     NOTIFICATION_PROVIDER: str = "firebase"  # "mock", "console", "firebase"
     FIREBASE_CREDENTIALS_PATH: Optional[str] = "credentials/firebase_service_account.json"
+    # Optional: full service-account JSON (or base64 of it) for hosts like Render
+    # where writing a credentials file is awkward. Takes precedence over path.
+    FIREBASE_CREDENTIALS_JSON: Optional[str] = None
     
     # ALPR (Automatic License Plate Recognition)
     ALPR_PROVIDER: str = "mock"  # "mock", "plate_recognizer", "openalpr"
