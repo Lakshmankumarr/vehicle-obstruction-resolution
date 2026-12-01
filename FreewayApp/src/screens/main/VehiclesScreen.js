@@ -15,6 +15,7 @@ import { Input } from '../../components/Input';
 import { PlateDisplay } from '../../components/PlateDisplay';
 import { EmptyState } from '../../components/EmptyState';
 import { colors, spacing, radius } from '../../theme';
+import { pickPlateImage, scanPlateFromImage } from '../../utils/plateScanner';
 
 const VEHICLE_TYPES = ['CAR', 'MOTORCYCLE', 'TRUCK', 'BUS', 'AUTO', 'OTHER'];
 const VEHICLE_EMOJIS = { CAR: '🚗', MOTORCYCLE: '🏍️', TRUCK: '🚛', BUS: '🚌', AUTO: '🛺', OTHER: '🚐' };
@@ -53,6 +54,29 @@ export default function VehiclesScreen() {
   const [form, setForm] = useState({ vehicleNumber: '', nickname: '', vehicleType: 'CAR' });
   const [formErrors, setFormErrors] = useState({});
   const [addLoading, setAddLoading] = useState(false);
+  const [scanSheetVisible, setScanSheetVisible] = useState(false);
+  const [scanLoading, setScanLoading] = useState(false);
+
+  const runScan = async (source) => {
+    setScanSheetVisible(false);
+    const uri = await pickPlateImage(source);
+    if (!uri) return;
+    setScanLoading(true);
+    try {
+      const result = await scanPlateFromImage(uri);
+      if (result.ok) {
+        setForm((f) => ({ ...f, vehicleNumber: result.plate }));
+        setFormErrors((e) => ({ ...e, vehicleNumber: undefined }));
+        Alert.alert('Plate Detected', `We read: ${result.plate}\n\nPlease verify before adding.`);
+      } else {
+        Alert.alert('Scan Result', result.reason);
+      }
+    } catch (e) {
+      Alert.alert('Scan Failed', 'Something went wrong while scanning. Please enter the plate manually.');
+    } finally {
+      setScanLoading(false);
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -175,6 +199,15 @@ export default function VehiclesScreen() {
               error={formErrors.vehicleNumber}
             />
 
+            <Button
+              title={scanLoading ? 'Scanning...' : '📷 Scan Plate'}
+              onPress={() => setScanSheetVisible(true)}
+              variant="outline"
+              size="sm"
+              loading={scanLoading}
+              style={styles.scanBtn}
+            />
+
             <Input
               label="Nickname (Optional)"
               value={form.nickname}
@@ -204,6 +237,19 @@ export default function VehiclesScreen() {
               <Button title="Cancel" onPress={() => setShowModal(false)} variant="secondary" style={styles.modalBtn} />
               <Button title="Add Vehicle" onPress={handleAdd} loading={addLoading} style={styles.modalBtn} />
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Camera / Gallery picker sheet for plate scan */}
+      <Modal visible={scanSheetVisible} animationType="fade" transparent onRequestClose={() => setScanSheetVisible(false)}>
+        <View style={styles.sheetOverlay}>
+          <View style={styles.sheetCard}>
+            <Text style={styles.sheetTitle}>Scan Number Plate</Text>
+            <Text style={styles.sheetSub}>Take a close photo of the plate, or pick one from your gallery.</Text>
+            <Button title="📷 Take Photo" onPress={() => runScan('camera')} variant="primary" size="md" style={styles.sheetBtn} />
+            <Button title="🖼️ Choose from Gallery" onPress={() => runScan('gallery')} variant="secondary" size="md" style={styles.sheetBtn} />
+            <Button title="Cancel" onPress={() => setScanSheetVisible(false)} variant="ghost" size="md" style={styles.sheetBtn} />
           </View>
         </View>
       </Modal>
@@ -278,4 +324,18 @@ const styles = StyleSheet.create({
 
   modalActions: { flexDirection: 'row', gap: spacing.sm },
   modalBtn: { flex: 1 },
+
+  scanBtn: { marginTop: spacing.xs, marginBottom: spacing.sm },
+
+  sheetOverlay: {
+    flex: 1, backgroundColor: 'rgba(0,0,0,0.65)',
+    alignItems: 'center', justifyContent: 'center', padding: spacing.lg,
+  },
+  sheetCard: {
+    width: '100%', maxWidth: 360, backgroundColor: colors.card,
+    borderRadius: radius.lg, borderWidth: 1, borderColor: colors.cardBorder, padding: spacing.lg,
+  },
+  sheetTitle: { fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginBottom: 4 },
+  sheetSub: { fontSize: 12, color: colors.textMuted, marginBottom: spacing.md, lineHeight: 17 },
+  sheetBtn: { marginTop: spacing.sm },
 });

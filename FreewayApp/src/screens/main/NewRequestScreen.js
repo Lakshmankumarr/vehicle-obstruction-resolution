@@ -5,7 +5,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, KeyboardAvoidingView,
-  Platform, TouchableOpacity, Switch, Alert,
+  Platform, TouchableOpacity, Switch, Alert, Modal, Image,
 } from 'react-native';
 import { api } from '../../api/client';
 import { Button } from '../../components/Button';
@@ -13,6 +13,7 @@ import { Input } from '../../components/Input';
 import { Card } from '../../components/Card';
 import { PlateDisplay } from '../../components/PlateDisplay';
 import { colors, spacing, radius } from '../../theme';
+import { pickPlateImage, scanPlateFromImage } from '../../utils/plateScanner';
 
 const PRESET_MESSAGES = [
   'Please move your vehicle, you are blocking my exit.',
@@ -28,6 +29,36 @@ export default function NewRequestScreen({ navigation }) {
   const [loading, setLoading] = useState(false);
   const [identifyLoading, setIdentifyLoading] = useState(false);
   const [identified, setIdentified] = useState(null);
+  const [scanSheetVisible, setScanSheetVisible] = useState(false);
+  const [scanLoading, setScanLoading] = useState(false);
+  const [scanImageUri, setScanImageUri] = useState(null);
+
+  const runScan = async (source) => {
+    setScanSheetVisible(false);
+    const uri = await pickPlateImage(source);
+    if (!uri) return;
+    setScanImageUri(uri);
+    setScanLoading(true);
+    try {
+      const result = await scanPlateFromImage(uri);
+      if (result.ok) {
+        setTargetPlate(result.plate);
+        setIdentified(null);
+        Alert.alert(
+          'Plate Detected',
+          result.candidates.length > 1
+            ? `We read: ${result.plate}\nOther candidates: ${result.candidates.slice(1).join(', ')}\n\nPlease verify or edit before sending.`
+            : `We read: ${result.plate}\n\nPlease verify or edit before sending.`
+        );
+      } else {
+        Alert.alert('Scan Result', result.reason);
+      }
+    } catch (e) {
+      Alert.alert('Scan Failed', 'Something went wrong while scanning. Please enter the plate manually.');
+    } finally {
+      setScanLoading(false);
+    }
+  };
   const [errors, setErrors] = useState({});
 
   const validate = () => {
@@ -107,6 +138,24 @@ export default function NewRequestScreen({ navigation }) {
             autoCapitalize="characters"
             error={errors.targetPlate}
           />
+
+          {/* Scan Plate action + thumbnail preview */}
+          <View style={styles.scanRow}>
+            <Button
+              title={scanLoading ? 'Scanning...' : '📷 Scan Plate'}
+              onPress={() => setScanSheetVisible(true)}
+              variant="outline"
+              size="sm"
+              loading={scanLoading}
+              style={styles.scanBtn}
+            />
+            {scanImageUri && (
+              <TouchableOpacity onPress={() => runScan('gallery')} style={styles.rethumbWrap}>
+                <Image source={{ uri: scanImageUri }} style={styles.scanThumb} />
+                <Text style={styles.rethumbText}>Rescan</Text>
+              </TouchableOpacity>
+            )}
+          </View>
 
           {identified && (
             <View style={styles.identifiedBox}>
@@ -192,6 +241,19 @@ export default function NewRequestScreen({ navigation }) {
           size="lg"
         />
       </ScrollView>
+
+      {/* Camera / Gallery picker sheet */}
+      <Modal visible={scanSheetVisible} animationType="fade" transparent onRequestClose={() => setScanSheetVisible(false)}>
+        <View style={styles.sheetOverlay}>
+          <View style={styles.sheetCard}>
+            <Text style={styles.sheetTitle}>Scan Number Plate</Text>
+            <Text style={styles.sheetSub}>Take a close photo of the plate, or pick one from your gallery.</Text>
+            <Button title="📷 Take Photo" onPress={() => runScan('camera')} variant="primary" size="md" style={styles.sheetBtn} />
+            <Button title="🖼️ Choose from Gallery" onPress={() => runScan('gallery')} variant="secondary" size="md" style={styles.sheetBtn} />
+            <Button title="Cancel" onPress={() => setScanSheetVisible(false)} variant="ghost" size="md" style={styles.sheetBtn} />
+          </View>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -220,6 +282,24 @@ const styles = StyleSheet.create({
   identifiedPlate: {},
 
   verifyBtn: { marginTop: spacing.sm },
+
+  scanRow: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm, gap: spacing.sm },
+  scanBtn: { flex: 1 },
+  rethumbWrap: { alignItems: 'center' },
+  scanThumb: { width: 44, height: 44, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.inputBorder },
+  rethumbText: { fontSize: 10, color: colors.primary, fontWeight: '600', marginTop: 2 },
+
+  sheetOverlay: {
+    flex: 1, backgroundColor: 'rgba(0,0,0,0.65)',
+    alignItems: 'center', justifyContent: 'center', padding: spacing.lg,
+  },
+  sheetCard: {
+    width: '100%', maxWidth: 360, backgroundColor: colors.card,
+    borderRadius: radius.lg, borderWidth: 1, borderColor: colors.cardBorder, padding: spacing.lg,
+  },
+  sheetTitle: { fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginBottom: 4 },
+  sheetSub: { fontSize: 12, color: colors.textMuted, marginBottom: spacing.md, lineHeight: 17 },
+  sheetBtn: { marginTop: spacing.sm },
 
   presetScroll: { marginBottom: spacing.md },
   preset: {
