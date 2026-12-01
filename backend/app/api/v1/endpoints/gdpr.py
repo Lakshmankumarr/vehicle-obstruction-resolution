@@ -309,3 +309,71 @@ async def get_privacy_policy():
             "dpo_contact": "dpo@freeway-community.example.com"
         }
     }
+
+
+@router.get("/terms", response_model=Dict[str, Any])
+async def get_terms_of_service():
+    """
+    Return the Terms of Service for the FreeWay Community platform
+    """
+    return {
+        "success": True,
+        "version": "1.0",
+        "effective_date": "2026-01-01",
+        "last_updated": "2026-11-22",
+        "terms": {
+            "introduction": (
+                "FreeWay Community is a platform for resolving vehicle obstruction issues "
+                "through respectful, anonymous communication between vehicle owners and "
+                "drivers whose way is blocked."
+            ),
+            "acceptable_use": [
+                "Use FreeWay only for legitimate vehicle obstruction resolution",
+                "Send requests only for vehicles actually blocking access or traffic",
+                "Respond honestly and respectfully to requests you receive",
+                "Keep custom messages courteous and relevant to the situation"
+            ],
+            "prohibited_use": [
+                "Harassment, threats, or abusive messages of any kind",
+                "Spam or repeated unwarranted requests to the same vehicle",
+                "Fake requests designed to annoy or target specific users",
+                "Attempts to identify, contact, or track other users outside the app",
+                "Use of the VoIP calling for purposes other than obstruction resolution",
+                "Sharing another person's personal information (doxxing)",
+                "Reverse-engineering the app to expose masked data"
+            ],
+            "voip_fair_use": [
+                "In-app voice calls are provided via Agora RTC's free tier (10,000 min/month shared)",
+                "Calls are limited to 10 minutes per session and only for accepted requests",
+                "Calls must relate to the obstruction request that spawned them",
+                "No call recording is supported or permitted",
+                "Abusive calls may result in account suspension"
+            ],
+            "emergency_disclaimer": (
+                "FreeWay is NOT an emergency service. For accidents, injuries, fires, "
+                "or crimes, call 112 (India emergency) or your local emergency number immediately."
+            ),
+            "account_responsibilities": [
+                "Keep your password secure and confidential",
+                "Register only vehicles you own or are authorized to manage",
+                "Provide accurate vehicle registration numbers",
+                "You are responsible for all activity on your account"
+            ],
+            "enforcement": [
+                "Accounts receive strikes for valid abuse reports (3 strikes = flag for review)",
+                "Temporary bans apply for spam patterns (5+ requests in 15 min)",
+                "Harassment patterns (3+ requests to same user in 24h) trigger 48-hour restrictions",
+                "Severe or repeated violations result in permanent bans",
+                "You may appeal moderation actions via in-app Report Abuse"
+            ],
+            "service_availability": (
+                "FreeWay is provided as-is on free-tier infrastructure. While we aim for "
+                "reliability, we cannot guarantee uninterrupted service availability."
+            ),
+            "changes_to_terms": (
+                "These terms may be updated periodically. Continued use of the app after "
+                "changes constitutes acceptance of the updated terms."
+            ),
+            "contact": "support@freeway-community.example.com"
+        }
+    }

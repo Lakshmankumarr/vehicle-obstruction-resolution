@@ -330,6 +330,35 @@ class ApiClient {
     return this.request("/health", { method: "GET" });
   }
 
+  // --- Profile Management ---
+  async updateProfile(name, phoneNumber) {
+    const body = {};
+    if (name !== undefined && name !== null) body.name = name;
+    if (phoneNumber !== undefined && phoneNumber !== null) body.phoneNumber = phoneNumber;
+    return this.request("/profile/me", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }, { retries: 1 });
+  }
+
+  async changePassword(currentPassword, newPassword) {
+    return this.request("/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }, { retries: 0 });
+  }
+
+  async getTermsOfService() {
+    return this.request("/gdpr/terms", { method: "GET" });
+  }
+
+  // --- Device Token Unregister (logout) ---
+  async unregisterDeviceToken(token) {
+    return this.request(`/notification/device-token/${encodeURIComponent(token)}`, {
+      method: "DELETE",
+    }, { retries: 1 });
+  }
+
   // --- GDPR Compliance ---
   async exportUserData() {
     return this.request("/gdpr/export", { method: "GET" });

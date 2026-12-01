@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 import re
 from loguru import logger
+from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.core.database import get_db
@@ -314,4 +315,63 @@ def get_profile(db: Session = Depends(get_db), current_user: User = Depends(get_
         vehicleCount=len(current_user.vehicles),
         total_requests=total_reqs,
         resolved_requests=resolved_reqs
+    )
+
+
+class ChangePasswordRequest(BaseModel):
+    """Schema for changing account password."""
+    currentPassword: str = Field(..., min_length=1, description="Current password for verification")
+    newPassword: str = Field(..., min_length=8, max_length=128, description="New password (min 8 chars)")
+
+
+class ChangePasswordResponse(BaseModel):
+    """Response confirming password change."""
+    success: bool
+    message: str
+
+
+@router.post("/change-password", response_model=ChangePasswordResponse)
+def change_password(
+    req: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Changes the authenticated user's password.
+    Requires the current password to be verified first.
+    """
+    if not verify_password(req.currentPassword, current_user.passwordHash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect."
+        )
+
+    if req.currentPassword == req.newPassword:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be different from the current password."
+        )
+
+    if len(req.newPassword) < 8:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="New password must be at least 8 characters long."
+        )
+
+    current_user.passwordHash = hash_password(req.newPassword)
+
+    audit_service.log_action(
+        db=db,
+        action=ActionType.USER_LOGIN.value,  # generic security action
+        user_id=current_user.id,
+        resource_type="USER",
+        resource_id=str(current_user.id),
+        details="Password changed successfully"
+    )
+
+    db.commit()
+
+    return ChangePasswordResponse(
+        success=True,
+        message="Password changed successfully."
     )
