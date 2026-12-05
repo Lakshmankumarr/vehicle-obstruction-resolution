@@ -8,6 +8,9 @@ yarn-error.log
 package-lock.json
 yarn.lock
 
+# Build artifacts
+*.zip
+
 # React Native
 .expo/
 .expo-shared/
