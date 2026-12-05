@@ -177,14 +177,130 @@ cd backend && python -m pytest tests/ -v
 | `GET  /api/v1/agora/token?channelName=&uid=` | Short-lived RTC token (auth required) |
 | `POST /api/v1/notification/device-token` | Register FCM token |
 
-## 🔒 Privacy & Security Model
+## 🌍 Free Public Deployment (Zero Cost, No ADB Required)
 
-- **No phone numbers anywhere** — calling is by Firebase `userId` + ephemeral `callId` channels; users see only masked anonymous IDs
-- **Vehicle plate masking** (`MH****1234`) in all shared surfaces
-- **Agora Secured Mode** — App Certificate lives only in `backend/.env`; clients hold tokens for ≤1 hour
-- **Service account & certificates gitignored** — `.env`, `credentials/` never committed
-- Firestore security rules restrict request/call documents to their participants
-- Rate limiting + cooldowns prevent request spam; audit log records sensitive actions
+### Prerequisites (one-time, 5 min)
+- GitHub account
+- Render account (free web service + PostgreSQL + Redis)
+- Neon.tech account (free PostgreSQL) OR use Render's built-in Postgres
+- Expo account (for EAS Build)
+- Agora.io account (free 10k min/mo)
+
+---
+
+### 1. Backend on Render (Free Web Service)
+
+1. Push this repo to GitHub (already done: `git push origin main`)
+2. **Neon PostgreSQL** (free 0.5 GB):
+   - Sign up at https://neon.tech → Create project → Copy connection string
+   - Or use Render's built-in Postgres (see `render.yaml`)
+3. **Render Web Service**:
+   - New Web Service → Connect GitHub repo
+   - Runtime: Docker (uses `backend/Dockerfile`)
+   - Region: Oregon (US West) — lowest latency for India users
+   - Environment variables (set in Render dashboard → Environment):
+     ```
+     DATABASE_URL=<Neon connection string>
+     AGORA_APP_ID=<your agora app id>
+     AGORA_APP_CERTIFICATE=<your agora primary certificate>
+     AGORA_TOKEN_EXPIRY_SECONDS=3600
+     FIREBASE_CREDENTIALS_JSON=<base64 of service account JSON>
+     SECRET_KEY=<openssl rand -base64 32>
+     NOTIFICATION_PROVIDER=firebase
+     DEBUG=false
+     ```
+   - Health check: `/health` (already in Dockerfile)
+   - Render auto-deploys on push to `main`
+
+---
+
+### 2. Firebase (Spark Plan — Forever Free)
+
+1. Console → Project `free-community-ea18c` → **Firestore Database** → Create (Native mode)
+2. **Cloud Messaging** → Enable → Copy Server key (not needed; server uses Admin SDK)
+4. **App Check** → Optional: enforce App Check tokens
+4. Deploy rules:
+   ```bash
+   firebase deploy --only firestore:rules,firestore:indexes
+   ```
+5. Download `google-services.json` → place in `FreewayApp/`
+
+---
+
+### 3. Agora RTC (Free — 10k min/mo forever)
+
+1. https://console.agora.io → New Project → **Voice Call** → choose **Secured Mode (App ID + Primary Certificate)**
+2. Copy **App ID** → `FreewayApp/.env` as `EXPO_PUBLIC_AGORA_APP_ID`
+3. Copy **Primary Certificate** → `backend/.env` as `AGORA_APP_CERTIFICATE`
+4. App ID also in Render env var `AGORA_APP_ID`
+
+---
+
+### 4. Android Build & Distribution (EAS Build)
+
+```bash
+cd FreewayApp
+npm install -g eas-cli
+eas login
+eas build:configure   # creates eas.json (already done)
+eas build --platform android --profile preview   # free internal APK
+# or
+eas build --platform android --profile production  # signed AAB/APK
+```
+
+Outputs:
+- `preview` → `expo.dev` download link (shareable, installable on any Android)
+- `production` → signed `.apk` / `.aab` for Play Store or direct install
+
+> **No ADB, no USB, no `adb reverse`** — the APK works on any Android device over mobile data/Wi-Fi.
+
+---
+
+### 5. Secrets Management (Never Commit Secrets)
+
+| Secret | Where | Notes |
+|--------|-------|-------|
+| `AGORA_APP_CERTIFICATE` | Render Env Var, `backend/.env` | **Never in client** |
+| `FIREBASE_CREDENTIALS_JSON` | Render Env Var (base64 of `service-account.json`) | **Never in client** |
+| `SECRET_KEY` | Render Env Var (auto-generated if omitted) | Auto-generated if omitted |
+| `AGORA_APP_ID` | Render + `FreewayApp/.env` | Safe in client |
+| `SECRET_KEY` | `openssl rand -base64 32` | Rotate yearly |
+
+> `.env`, `credentials/`, `*.key`, `*.pem` are in `.gitignore` — never committed.
+
+---
+
+### 6. Verification Checklist (Post-Deploy)
+
+```bash
+# Backend health
+curl https://your-app.onrender.com/api/v1/health
+# → {"status": "ok"}
+
+# Agora token endpoint (auth required)
+curl -H "Authorization: Bearer <jwt>" \
+  "https://your-app.onrender.com/api/v1/agora/token?channelName=test&uid=0"
+# → {"token": "...", "uid": 0, "appId": "..."}
+
+# Firestore rules deployed
+firebase deploy --only firestore:rules,firestore:indexes
+
+# EAS build
+eas build --platform android --profile preview
+# → shareable .apk link
+```
+
+### 🔧 Troubleshooting
+
+| Symptom | Fix |
+|---------|-----|
+| "Agora call fails" | Verify `EXPO_PUBLIC_AGORA_APP_ID` matches Render `AGORA_APP_ID`; check certificate matches |
+| "FCM not arriving" | Verify `google-services.json` package name = `com.freewaycommunity.app` |
+| "Voice call audio not working" | Check microphone permission, Agora App ID, and network |
+| "Android build fails" | Clear gradle cache: `cd android && ./gradlew clean` |
+| "Database connection" | Verify Cloud SQL proxy or connection string |
+
+---
 
 ## 📋 Remaining Items
 
@@ -193,6 +309,8 @@ cd backend && python -m pytest tests/ -v
 - [ ] iOS build parity (Notifee + Agora config for iOS)
 - [ ] Release keystore for signed production APKs (EAS build profile)
 - [ ] Optional: App Check enforcement on Firestore + backend
+
+---
 
 ## 🤝 Contributing / Support
 
