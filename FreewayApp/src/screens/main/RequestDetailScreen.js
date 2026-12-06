@@ -1,5 +1,5 @@
-﻿/**
- * FreeWay Community — RequestDetailScreen
+/**
+ * FreeWay Community � RequestDetailScreen
  * Live view of a single request with action buttons for both parties.
  * Auto-refreshes every 4 seconds while the request is active.
  */
@@ -19,6 +19,14 @@ import { colors, spacing, radius } from '../../theme';
 const ACTIVE_STATUSES = ['PENDING', 'NOTIFIED', 'ACKNOWLEDGED', 'MOVING', 'ON_MY_WAY', 'CANNOT_MOVE'];
 
 const RESPONSE_STATUSES = ['ACKNOWLEDGED', 'ON_MY_WAY', 'MOVING', 'CANNOT_MOVE'];
+
+// ETA status options for quick-reply chips
+const ETA_STATUSES = [
+  { key: 'COMING_DOWN_NOW', label: 'Coming down now (2 min)', etaMinutes: 2 },
+  { key: 'ON_MY_WAY', label: 'On my way (5 mins)', etaMinutes: 5 },
+  { key: 'STUCK_BRIEFLY', label: 'Stuck briefly (10 mins)', etaMinutes: 10 },
+  { key: 'NOT_MY_VEHICLE', label: 'Not my vehicle / Moved already', etaMinutes: 0 },
+];
 
 const formatErrorMessage = (err, fallback = 'Something went wrong.') => {
   const detail = err?.response?.data?.detail ?? err?.detail ?? err?.message;
@@ -79,51 +87,6 @@ export default function RequestDetailScreen({ route, navigation }) {
     setRefreshing(false);
   };
 
-  const [escalated, setEscalated] = useState(false);
-  const [escalationCountdown, setEscalationCountdown] = useState(null);
-
-  // Compute time since request creation (10-minute escalation countdown)
-  useEffect(() => {
-    const computeCountdown = () => {
-      if (!request?.createdAt && !request?.created_at) return;
-      const created = new Date(request.createdAt || request.created_at);
-      const now = new Date();
-      const elapsedSec = Math.floor((now - created) / 1000);
-      const remainingSec = Math.max(0, 600 - elapsedSec); // 10 minutes = 600 seconds
-      setEscalationCountdown(remainingSec);
-      if (remainingSec === 0 && !escalated) {
-        setEscalated(true);
-      }
-    };
-
-    computeCountdown();
-    const timer = setInterval(computeCountdown, 1000);
-    return () => clearInterval(timer);
-  }, [request?.createdAt || request?.created_at]);
-
-  const formatCountdown = (seconds) => {
-    if (seconds === null || seconds === undefined) return '';
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
-
-  // Handle escalation - auto-send escalation request
-  useEffect(() => {
-    if (escalated && !request?.escalated && request?.status === 'PENDING') {
-      handleEscalate();
-    }
-  }, [escalated, request?.escalated, request?.status]);
-
-  const handleEscalate = async () => {
-    try {
-      await api.escalateRequest(requestId);
-      await load();
-    } catch (err) {
-      console.warn('Escalation error:', err);
-    }
-  };
-
   const handleInitiateCall = async () => {
     if (!request) return;
     setCallLoading(true);
@@ -145,6 +108,15 @@ export default function RequestDetailScreen({ route, navigation }) {
       Alert.alert('Error', formatErrorMessage(err, 'Could not initiate call session.'));
     } finally {
       setCallLoading(false);
+    }
+  };
+
+  const handleEscalate = async () => {
+    try {
+      await api.escalateRequest(requestId);
+      await load();
+    } catch (err) {
+      console.warn('Escalation error:', err);
     }
   };
 
@@ -222,14 +194,14 @@ export default function RequestDetailScreen({ route, navigation }) {
     >
       {/* Back */}
       <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backWrap}>
-        <Text style={styles.back}>← Back</Text>
+        <Text style={styles.back}>? Back</Text>
       </TouchableOpacity>
 
       {/* Status Hero */}
       <Card style={[styles.heroCard, request.is_emergency && styles.heroEmergency]}>
         <View style={styles.heroTop}>
           <Text style={styles.heroEmoji}>
-            {request.is_emergency ? '⚡' : '🚗'}
+            {request.is_emergency ? '?' : '??'}
           </Text>
           <StatusBadge status={request.is_emergency ? 'EMERGENCY' : request.status} />
         </View>
