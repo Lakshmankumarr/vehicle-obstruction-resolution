@@ -3,15 +3,9 @@ Idempotent startup database migration utility.
 Adds missing columns to existing tables on startup.
 Works on both PostgreSQL (quoted identifiers) and SQLite.
 """
-import logging
+from loguru import logger
 from sqlalchemy import inspect, text
-from sqlalchemy.engine import Engine
 
-logger = logging.getLogger(__name__)
-
-
-# Define expected columns for each table
-# Format: {table_name: {column_name: {"type": sql_type, "default": default_value, "nullable": bool}}}
 EXPECTED_COLUMNS = {
     "users": {
         "isSuspended": {"type": "BOOLEAN", "default": "FALSE", "nullable": False},
@@ -20,8 +14,7 @@ EXPECTED_COLUMNS = {
     },
     "requests": {
         "escalatedAt": {"type": "TIMESTAMP WITH TIME ZONE", "nullable": True},
-        "etaUpdatedAt": {"type": "TIMESTAMP WITH TIME ZONE", "nullable": True},
-        "escalatedAt": {"type": "TIMESTAMP WITH TIME ZONE", "nullable": True},
+        "ownerEtaStatus": {"type": "TEXT", "nullable": True},
         "etaUpdatedAt": {"type": "TIMESTAMP WITH TIME ZONE", "nullable": True},
     },
     "reports": {
@@ -61,7 +54,6 @@ def run_startup_migrations(engine):
         logger.warning("No engine provided, skipping migrations")
         return
 
-    inspector = inspect(engine)
     dialect_name = engine.dialect.name
 
     for table_name, expected_columns in EXPECTED_COLUMNS.items():
@@ -71,26 +63,13 @@ def run_startup_migrations(engine):
             if col_name in existing_columns:
                 continue
 
-            # Build ALTER TABLE statement
             col_def = _column_definition(col_name, col_spec)
-
-            # Quote table name for PostgreSQL
             table_name_quoted = f'"{table_name}"' if dialect_name == "postgresql" else table_name
-
-            sql = f'ALTER TABLE {table_name_quoted} ADD COLUMN {col_def}'
+            sql = f"ALTER TABLE {table_name_quoted} ADD COLUMN {col_def}"
 
             try:
-                with engine.connect() as conn:
+                with engine.begin() as conn:
                     conn.execute(text(sql))
-                    conn.commit()
-                logger.info(f"Added column '{col_name}' to table '{table_name}'")
+                logger.info(f"Migration applied: added column '{col_name}' to table '{table_name}'")
             except Exception as e:
-                logger.error(f"Failed to add column '{col_name}' to '{table_name}': {e}")
-                # Don't raise - migration should be idempotent and not crash startup
-                pass
-
-
-# For backward compatibility - expose the main function
-def run_startup_migrations(engine):
-    """Main entry point for startup migrations."""
-    run_startup_migrations(engine)
+                logger.error(f"Migration failed for '{table_name}.{col_name}': {e}")
