@@ -12,7 +12,10 @@
       "adaptiveIcon": {
         "backgroundColor": "#0B0F19"
       },
-      "package": "com.freewaycommunity.app"
+      "package": "com.freewaycommunity.app",
+      "permissions": [
+        "READ_MEDIA_IMAGES"
+      ]
     },
     "updates": {
       "enabled": false,
