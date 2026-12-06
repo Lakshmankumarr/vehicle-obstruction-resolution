@@ -57,6 +57,15 @@ class Settings(BaseSettings):
     AGORA_APP_CERTIFICATE: Optional[str] = None
     AGORA_TOKEN_EXPIRY_SECONDS: int = 3600
 
+    # Email Configuration (for report notifications)
+    SMTP_HOST: Optional[str] = None
+    SMTP_PORT: int = 587
+    SMTP_USER: Optional[str] = None
+    SMTP_PASSWORD: Optional[str] = None
+    SMTP_FROM_EMAIL: Optional[str] = None
+    ADMIN_EMAIL: Optional[str] = "lakshman102999@gmail.com"
+    ADMIN_PANEL_URL: Optional[str] = None
+
     # Image Settings
     MAX_IMAGE_SIZE_MB: int = 10  # Section 99 Issue 31: Enforced during upload
     MAX_IMAGE_DIMENSION: int = 1920

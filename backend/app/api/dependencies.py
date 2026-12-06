@@ -56,7 +56,14 @@ def get_current_user(
     if user.isBanned:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your account has been suspended for violating community guidelines."
+            detail="Your account has been banned for violating community guidelines."
+        )
+
+    if user.isSuspended:
+        reason = user.suspendedReason or "policy violations"
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Your account has been suspended due to {reason}. Contact support."
         )
 
     if not user.isActive:

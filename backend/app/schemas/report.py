@@ -13,7 +13,7 @@ class CreateReportRequest(BaseModel):
     """Schema for filing an abuse or false-request report."""
     targetUserId: UUID = Field(..., description="UUID of user being reported")
     requestId: Optional[UUID] = Field(None, description="Optional request UUID tied to dispute")
-    reason: ReportReason = Field(default=ReportReason.SPAM, description="SPAM, HARASSMENT, FALSE_REQUEST, WRONG_VEHICLE, ABUSE, OTHER")
+    reason: ReportReason = Field(default=ReportReason.SPAM, description="SPAM, HARASSMENT, FALSE_REQUEST, WRONG_VEHICLE, ABUSE, IMPERSONATION, FAKE_OBSTRUCTION, HARASSMENT_CALL, WRONG_VEHICLE_SPAM, UNRESPONSIVE_BLOCKER, OTHER")
     description: Optional[str] = Field(None, max_length=1000, description="Additional context")
 
 

@@ -79,6 +79,51 @@ export default function RequestDetailScreen({ route, navigation }) {
     setRefreshing(false);
   };
 
+  const [escalated, setEscalated] = useState(false);
+  const [escalationCountdown, setEscalationCountdown] = useState(null);
+
+  // Compute time since request creation (10-minute escalation countdown)
+  useEffect(() => {
+    const computeCountdown = () => {
+      if (!request?.createdAt && !request?.created_at) return;
+      const created = new Date(request.createdAt || request.created_at);
+      const now = new Date();
+      const elapsedSec = Math.floor((now - created) / 1000);
+      const remainingSec = Math.max(0, 600 - elapsedSec); // 10 minutes = 600 seconds
+      setEscalationCountdown(remainingSec);
+      if (remainingSec === 0 && !escalated) {
+        setEscalated(true);
+      }
+    };
+
+    computeCountdown();
+    const timer = setInterval(computeCountdown, 1000);
+    return () => clearInterval(timer);
+  }, [request?.createdAt || request?.created_at]);
+
+  const formatCountdown = (seconds) => {
+    if (seconds === null || seconds === undefined) return '';
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  // Handle escalation - auto-send escalation request
+  useEffect(() => {
+    if (escalated && !request?.escalated && request?.status === 'PENDING') {
+      handleEscalate();
+    }
+  }, [escalated, request?.escalated, request?.status]);
+
+  const handleEscalate = async () => {
+    try {
+      await api.escalateRequest(requestId);
+      await load();
+    } catch (err) {
+      console.warn('Escalation error:', err);
+    }
+  };
+
   const handleInitiateCall = async () => {
     if (!request) return;
     setCallLoading(true);

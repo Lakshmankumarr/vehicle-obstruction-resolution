@@ -128,6 +128,73 @@ def ban_user(
     }
 
 
+@router.post("/users/{user_id}/suspend")
+def suspend_user(
+    user_id: UUID,
+    reason: str = "Policy violation",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Suspend a user account."""
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    target.isSuspended = True
+    target.suspendedReason = reason
+    target.suspendedAt = now_utc()
+
+    audit_service.log_action(
+        db=db,
+        action="USER_SUSPENDED",
+        user_id=current_user.id,
+        resource_type="USER",
+        resource_id=str(target.id),
+        details=reason
+    )
+
+    db.commit()
+    return {
+        "success": True,
+        "userId": target.id,
+        "isSuspended": target.isSuspended,
+        "message": "User suspended successfully."
+    }
+
+
+@router.post("/users/{user_id}/unsuspend")
+def unsuspend_user(
+    user_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Unsuspend a user account."""
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    target.isSuspended = False
+    target.suspendedReason = None
+    target.suspendedAt = None
+
+    audit_service.log_action(
+        db=db,
+        action="USER_UNSUSPENDED",
+        user_id=current_user.id,
+        resource_type="USER",
+        resource_id=str(target.id),
+        details="Account unsuspended"
+    )
+
+    db.commit()
+    return {
+        "success": True,
+        "userId": target.id,
+        "isSuspended": target.isSuspended,
+        "message": "User unsuspended successfully."
+    }
+
+
 @router.get("/stats")
 def get_stats(
     db: Session = Depends(get_db),
