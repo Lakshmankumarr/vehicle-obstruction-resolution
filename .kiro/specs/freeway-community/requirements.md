@@ -16,12 +16,14 @@ FreeWay Community is a privacy-focused mobile application that resolves vehicle 
 - **Request_Service**: Component managing call requests between users
 - **Notification_Service**: Component managing push notification delivery
 - **Report_Service**: Component handling abuse reporting and rate limiting
+- **VoIP_Service**: In-app voice calling service powered by ZEGOCLOUD (10,000 free minutes/month)
 - **JWT_Token**: JSON Web Token used for secure authentication
 - **Masked_Vehicle_Number**: Vehicle number with middle characters replaced by asterisks for privacy
 - **Rate_Limit**: Maximum number of requests a user can make within a time window
 - **Request_Status**: State of a call request (PENDING, RESPONDED, EXPIRED, RESOLVED, CANCELLED)
 - **Response_Type**: Type of response to a call request (MESSAGE, ON_MY_WAY, CANNOT_MOVE)
 - **Audit_Log**: Record of all user actions for security and debugging purposes
+- **Call_Status**: State of a VoIP call (RINGING, ACTIVE, ENDED, DECLINED, MISSED)
 
 ## Requirements
 
@@ -452,3 +454,44 @@ FreeWay Community is a privacy-focused mobile application that resolves vehicle 
 6. THE Backend_API SHALL alert administrators when database connection pool is exhausted
 7. THE Backend_API SHALL track notification delivery success rate
 8. THE Backend_API SHALL alert administrators when notification delivery rate drops below 90%
+
+### Requirement 31: In-App VoIP Voice Calling (Agora RTC Free Plan - Permanently Free)
+
+**User Story:** As a user, I want to make in-app voice calls to vehicle owners without exposing phone numbers, using a permanently free VoIP service that provides 10,000 free voice minutes per month, renewing monthly with no expiration and no credit card required.
+
+#### Acceptance Criteria
+
+1. THE VoIP_Service SHALL integrate with Agora RTC Free Plan (10,000 free audio minutes/month, recurring indefinitely, no credit card) using App ID in Testing Mode (no token server required) via `EXPO_PUBLIC_AGORA_APP_ID`
+2. THE VoIP_Service SHALL NOT require any paid PSTN services (Twilio, phone numbers, or Blaze plan Cloud Functions)
+3. THE VoIP_Service SHALL create ephemeral voice channels identified by `callId` (UUID) for each call session
+4. THE VoIP_Service SHALL support voice-only calls (camera disabled by default) for privacy
+5. THE VoIP_Service SHALL work entirely within the Firebase Free Spark Plan (Firestore real-time listeners + client-managed call state)
+6. WHEN a call is initiated THEN THE system SHALL create a `callSessions/{callId}` document in Firestore with status "RINGING"
+7. WHEN a callee receives an incoming call THEN THE app SHALL display an incoming call banner with Accept/Decline buttons using Firestore real-time listeners
+8. WHEN callee accepts THEN THE system SHALL update status to "ACTIVE" and both parties join the Agora voice channel `callId` (ChannelProfileCommunication, ClientRoleBroadcaster, audio-only)
+9. WHEN a party ends the call THEN THE system SHALL update status to "ENDED" and leave the Agora channel
+10. THE system SHALL never expose or require real phone numbers for calling—privacy is maintained via Firebase `userId` and ephemeral `callId`
+
+### Requirement 32: Call Session Management via Firestore (Free Spark Plan)
+
+**User Story:** As a system architect, I want call sessions managed entirely through Firestore real-time listeners on the free Spark plan, so no paid Cloud Functions or external servers are needed.
+
+#### Acceptance Criteria
+
+1. THE `callSessions/{callId}` Firestore document SHALL contain: `callId`, `callerId`, `calleeId`, `requestId`, `channelName` (same as `callId`), `status` ("RINGING" | "ACTIVE" | "ENDED" | "DECLINED" | "MISSED"), `createdAt`, `startedAt`, `endedAt`
+2. THE `users/{userId}` document SHALL NOT require `phoneNumber` as a mandatory field for calling functionality
+3. THE Firestore security rules SHALL allow authenticated users to create/update their own call sessions and listen to incoming calls where `calleeId == currentUser.uid`
+4. THE system SHALL use Firestore real-time listeners (`onSnapshot`) for incoming call detection instead of push notifications for call signaling
+5. FCM push notifications SHALL still be sent for new call requests (`OBSTRUCTION_REQUEST`) and as a fallback for incoming calls when app is backgrounded/killed
+
+### Requirement 33: Agora RTC Client Setup and Configuration
+
+**User Story:** As a developer, I want clear setup instructions for Agora RTC free tier credentials so the VoIP calling works without any paid services and with zero expiration.
+
+#### Acceptance Criteria
+
+1. THE project SHALL document the steps to get free `AGORA_APP_ID` from Agora Console (Testing Mode - App ID only, no certificate/token required)
+2. THE `.env.example` files SHALL include `EXPO_PUBLIC_AGORA_APP_ID` (or Android `BuildConfig` equivalent)
+3. THE client SDK SHALL use `react-native-agora` for React Native (configure `RECORD_AUDIO` permission in `app.json` / `AndroidManifest.xml`)
+4. THE VoIP call screen SHALL join voice channel `callId` with `ChannelProfileCommunication`, `ClientRoleBroadcaster`, camera disabled, microphone enabled
+5. THE system SHALL handle app lifecycle (background/foreground) for call continuity using Agora's background mode APIs

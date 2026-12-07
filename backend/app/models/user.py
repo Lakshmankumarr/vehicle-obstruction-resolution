@@ -31,6 +31,9 @@ class User(Base):
     isActive = Column(Boolean, default=True, nullable=False)
     isBanned = Column(Boolean, default=False, nullable=False)
     isFlagged = Column(Boolean, default=False, nullable=False)
+    isSuspended = Column(Boolean, default=False, nullable=False)
+    suspendedReason = Column(String(500), nullable=True)
+    suspendedAt = Column(DateTime(timezone=True), nullable=True)
     strikeCount = Column(Integer, default=0, nullable=False)
     reputationScore = Column(Float, default=100.0, nullable=False)
 

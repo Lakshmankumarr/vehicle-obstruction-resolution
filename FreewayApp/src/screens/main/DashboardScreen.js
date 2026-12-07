@@ -33,9 +33,30 @@ function RequestCard({ req, onPress }) {
     timeStyle: 'short',
   }) : '');
 
+  // Calculate remaining time until expiration
+  const getRemainingTime = () => {
+    if (!req.expiresAt) return null;
+    const expiresAt = new Date(req.expiresAt);
+    const now = new Date();
+    const diffMs = expiresAt - now;
+    if (diffMs <= 0) return { expired: true, minutes: 0, seconds: 0 };
+    const minutes = Math.floor(diffMs / 60000);
+    const seconds = Math.floor((diffMs % 60000) / 1000);
+    return { expired: false, minutes, seconds };
+  };
+
+  const remaining = getRemainingTime();
+  const isExpiringSoon = remaining && !remaining.expired && remaining.minutes <= 5;
+  const isExpired = remaining && remaining.expired;
+
+  const formatRemaining = () => {
+    if (!remaining || remaining.expired) return 'EXPIRED';
+    return `${remaining.minutes}:${remaining.seconds.toString().padStart(2, '0')}`;
+  };
+
   return (
     <TouchableOpacity onPress={() => onPress(req)} activeOpacity={0.85}>
-      <Card style={styles.reqCard}>
+      <Card style={[styles.reqCard, isExpiringSoon && styles.reqCardExpiring]}>
         <View style={styles.reqHeader}>
           <View style={styles.reqDirection}>
             <Text style={styles.reqDirectionIcon}>{isIncoming ? '📨' : '📤'}</Text>
@@ -56,6 +77,15 @@ function RequestCard({ req, onPress }) {
           <Text style={styles.reqMessage} numberOfLines={2}>
             "{req.message}"
           </Text>
+        )}
+
+        {remaining && (
+          <View style={[styles.countdownWrap, isExpiringSoon && styles.countdownExpiring]}>
+            <Text style={[styles.countdownText, isExpiringSoon && styles.countdownExpiringText]}>
+              ⏱ {formatRemaining()}
+            </Text>
+            {isExpiringSoon && <Text style={styles.warningText}>⚠️ Expiring soon!</Text>}
+          </View>
         )}
 
         {timeText ? <Text style={styles.reqTime}>{timeText}</Text> : null}
@@ -234,6 +264,13 @@ const styles = StyleSheet.create({
   plate: { marginBottom: spacing.sm },
   reqMessage: { fontSize: 13, color: colors.textMuted, fontStyle: 'italic', marginBottom: 6 },
   reqTime: { fontSize: 11, color: colors.textMuted },
+
+  reqCardExpiring: { borderColor: colors.warning, borderWidth: 2 },
+  countdownWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs },
+  countdownExpiring: { backgroundColor: colors.warning + '20', borderRadius: radius.sm, padding: spacing.xs },
+  countdownText: { fontSize: 12, fontWeight: '700', color: colors.warning, fontFamily: 'monospace' },
+  countdownExpiringText: { color: colors.warning },
+  warningText: { fontSize: 11, color: colors.warning, fontWeight: '600' },
 
   loadingWrap: { alignItems: 'center', padding: spacing.xl },
   loadingText: { color: colors.textMuted, fontSize: 14 },

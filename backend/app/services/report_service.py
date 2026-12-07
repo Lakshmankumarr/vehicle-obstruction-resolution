@@ -18,6 +18,7 @@ from app.models.request import Request
 from app.models.report import Report, ReportReason, ReportStatus, AdminAction
 from app.models.audit_log import AuditLog, ActionType
 from app.utils.datetime import now_utc
+from app.services.email_service import email_service
 
 
 class ReportService:
@@ -114,6 +115,20 @@ class ReportService:
         db.add(audit)
         db.commit()
         db.refresh(rep)
+
+        # Send email notification to admin (non-blocking)
+        try:
+            email_service.send_report_notification({
+                "report_id": str(rep.id),
+                "reporter_id": str(reporter_id),
+                "target_user_id": str(target_user_id),
+                "reason": reason,
+                "description": description,
+                "request_id": str(request_id) if request_id else None,
+                "created_at": rep.createdAt.isoformat() if rep.createdAt else None,
+            })
+        except Exception as e:
+            logger.warning(f"Failed to send report notification email: {e}")
 
         return {
             "success": True,

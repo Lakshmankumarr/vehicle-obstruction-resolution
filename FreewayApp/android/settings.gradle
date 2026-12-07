@@ -37,3 +37,18 @@ expoAutolinking.useExpoVersionCatalog()
 
 include ':app'
 includeBuild(expoAutolinking.reactNativeGradlePlugin)
+
+// SHORT_CMAKE_STAGING_HOOK
+gradle.beforeProject { proj ->
+    proj.plugins.withId('com.android.library') {
+        proj.android.externalNativeBuild.cmake.buildStagingDirectory = new File('C:/cxx/' + proj.name)
+    }
+    proj.plugins.withId('com.android.application') {
+        proj.android.externalNativeBuild.cmake.buildStagingDirectory = new File('C:/cxx/' + proj.name)
+    }
+    proj.plugins.withId('com.facebook.react') {
+        try {
+            proj.react.codegenDir = new File('C:/cg/' + proj.name)
+        } catch (ignored) {}
+    }
+}

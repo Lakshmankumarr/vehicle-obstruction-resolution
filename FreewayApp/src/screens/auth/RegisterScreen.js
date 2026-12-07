@@ -51,7 +51,7 @@ export default function RegisterScreen({ navigation }) {
       Alert.alert(
         'Account Created! 🎉',
         'Your account has been created. Please sign in.',
-        [{ text: 'Sign In', onPress: () => { const result = navigation.navigate('Login'); if (result && typeof result.catch === 'function') result.catch(() => {}); } }],
+        [{ text: 'Sign In', onPress: () => {} }],
       );
     } catch (err) {
       Alert.alert('Registration Failed', err.message || 'Could not create account.');
@@ -142,7 +142,7 @@ export default function RegisterScreen({ navigation }) {
 
         <TouchableOpacity
           style={styles.loginLink}
-          onPress={() => { const result = navigation.navigate('Login'); if (result && typeof result.catch === 'function') result.catch(() => {}); }}
+          onPress={() => navigation.navigate('Login')}
         >
           <Text style={styles.loginText}>
             Already registered?{' '}

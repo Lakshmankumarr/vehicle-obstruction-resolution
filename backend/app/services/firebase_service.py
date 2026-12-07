@@ -1,4 +1,4 @@
-"""
+﻿"""
 Firebase Cloud Messaging service
 Validates: Requirements 10.1, 16.1, 16.2, 16.3
 """
@@ -38,10 +38,26 @@ class FirebaseService:
             return
 
         try:
-            # Check if credentials file exists
-            if not os.path.exists(settings.FIREBASE_CREDENTIALS_PATH):
+            cred = None
+
+            # 1. Inline credentials (preferred for Render/cloud hosts): raw or base64 JSON
+            if settings.FIREBASE_CREDENTIALS_JSON:
+                import base64
+                import json
+                raw = settings.FIREBASE_CREDENTIALS_JSON.strip()
+                if raw.startswith("{"):
+                    cred_dict = json.loads(raw)
+                else:
+                    cred_dict = json.loads(base64.b64decode(raw).decode("utf-8"))
+                cred = credentials.Certificate(cred_dict)
+                logger.info("Using Firebase credentials from FIREBASE_CREDENTIALS_JSON env var")
+            elif settings.FIREBASE_CREDENTIALS_PATH and os.path.exists(settings.FIREBASE_CREDENTIALS_PATH):
+                # 2. Credentials file (local development)
+                cred = credentials.Certificate(settings.FIREBASE_CREDENTIALS_PATH)
+            else:
                 logger.warning(
-                    f"Firebase credentials file not found: {settings.FIREBASE_CREDENTIALS_PATH}. "
+                    "Firebase credentials not found (no FIREBASE_CREDENTIALS_JSON and "
+                    f"file missing: {settings.FIREBASE_CREDENTIALS_PATH}). "
                     "Firebase notifications will not work."
                 )
                 return
@@ -51,16 +67,6 @@ class FirebaseService:
                 firebase_admin.get_app()
                 logger.info("Firebase Admin SDK already initialized")
             except ValueError:
-                # No app exists, initialize it
-                if not os.path.exists(settings.FIREBASE_CREDENTIALS_PATH):
-                    logger.warning(
-                        f"Firebase credentials file not found: {settings.FIREBASE_CREDENTIALS_PATH}. "
-                        "Firebase notifications will not work."
-                    )
-                    return
-
-                # Initialize Firebase with service account credentials
-                cred = credentials.Certificate(settings.FIREBASE_CREDENTIALS_PATH)
                 firebase_admin.initialize_app(cred)
                 logger.info("Firebase Admin SDK initialized successfully")
 
@@ -80,16 +86,24 @@ class FirebaseService:
             return False
 
         try:
+            str_data = {str(k): str(v) for k, v in (data or {}).items() if v is not None}
+            msg_type = str_data.get("type", "")
+            is_call_event = msg_type in ("INCOMING_CALL", "CALL_TERMINATED")
+            if is_call_event:
+                str_data.setdefault("title", title)
+                str_data.setdefault("body", body)
+
             message = messaging.Message(
-                notification=messaging.Notification(
+                notification=None if is_call_event else messaging.Notification(
                     title=title,
                     body=body,
                 ),
-                data=data or {},
+                data=str_data,
                 token=token,
                 android=messaging.AndroidConfig(
                     priority="high",
-                    notification=messaging.AndroidNotification(
+                    ttl=30 if is_call_event else None,
+                    notification=None if is_call_event else messaging.AndroidNotification(
                         channel_id="freeway_notifications",
                         priority="high",
                         default_sound=True,

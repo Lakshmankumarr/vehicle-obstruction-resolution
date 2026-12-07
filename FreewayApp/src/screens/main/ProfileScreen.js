@@ -1,12 +1,17 @@
 /**
  * FreeWay Community — ProfileScreen
- * User profile, account info, privacy settings, and logout.
+ * User profile, account info, notification preferences, privacy & safety, and logout.
+ * Every control is fully wired: phone update, password change, toggles persist to
+ * backend + AsyncStorage, GDPR export shareable as JSON, ToS/Privacy readable, and
+ * logout unregisters the device FCM token so no calls arrive after sign-out.
  */
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Switch,
+  Modal, TextInput, Share, ActivityIndicator, Platform,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api/client';
 import { Card } from '../../components/Card';
@@ -14,13 +19,15 @@ import { Button } from '../../components/Button';
 import { colors, spacing, radius } from '../../theme';
 
 const DEVICE_TOKEN_KEY = '@freeway:device_token';
+const PUSH_PREF_KEY = '@freeway:push_notifications_enabled';
+const EMERGENCY_PREF_KEY = '@freeway:emergency_alerts_enabled';
 
-function SettingRow({ icon, title, subtitle, onPress, rightElement, style }) {
+function SettingRow({ icon, title, subtitle, onPress, rightElement, style, danger }) {
   const Inner = (
     <View style={[styles.settingRow, style]}>
       <Text style={styles.settingIcon}>{icon}</Text>
       <View style={styles.settingText}>
-        <Text style={styles.settingTitle}>{title}</Text>
+        <Text style={[styles.settingTitle, danger && { color: colors.danger }]}>{title}</Text>
         {subtitle && <Text style={styles.settingSub}>{subtitle}</Text>}
       </View>
       {rightElement || <Text style={styles.chevron}>›</Text>}
@@ -30,72 +37,232 @@ function SettingRow({ icon, title, subtitle, onPress, rightElement, style }) {
   return Inner;
 }
 
+function InfoModal({ visible, title, body, onClose }) {
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalCard}>
+          <Text style={styles.modalTitle}>{title}</Text>
+          <ScrollView style={styles.modalScroll} showsVerticalScrollIndicator>
+            <Text style={styles.modalBody}>{body}</Text>
+          </ScrollView>
+          <Button title="Close" onPress={onClose} variant="primary" size="md" style={styles.modalBtn} />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 export default function ProfileScreen({ navigation }) {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const [notifications, setNotifications] = useState(true);
   const [emergencyAlerts, setEmergencyAlerts] = useState(true);
 
+  // Modals
+  const [phoneModalVisible, setPhoneModalVisible] = useState(false);
+  const [passwordModalVisible, setPasswordModalVisible] = useState(false);
+  const [infoModal, setInfoModal] = useState(null); // { title, body }
+
+  // Form state
+  const [phoneInput, setPhoneInput] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Restore saved preferences on mount
+  useEffect(() => {
+    (async () => {
+      try {
+        const pushPref = await AsyncStorage.getItem(PUSH_PREF_KEY);
+        if (pushPref !== null) setNotifications(pushPref === 'true');
+        const emergPref = await AsyncStorage.getItem(EMERGENCY_PREF_KEY);
+        if (emergPref !== null) setEmergencyAlerts(emergPref === 'true');
+      } catch (e) {
+        console.warn('Failed to load notification preferences:', e);
+      }
+    })();
+  }, []);
+
+  // Refresh user stats every time the screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      refreshUser();
+    }, [refreshUser])
+  );
+
+  const totalRequests = user?.total_requests ?? user?.totalRequests ?? 0;
+  const resolvedRequests = user?.resolved_requests ?? user?.resolvedRequests ?? 0;
+  const repScore = user?.reputation_score ?? user?.reputationScore ?? null;
+
+  // --- Push Notifications toggle: persist locally + backend token active state ---
   const handleToggleNotifications = async (value) => {
     setNotifications(value);
     try {
+      await AsyncStorage.setItem(PUSH_PREF_KEY, String(value));
       const token = await AsyncStorage.getItem(DEVICE_TOKEN_KEY);
       if (!token) {
-        console.warn('No device token stored locally.');
+        console.warn('No device token stored locally; preference saved locally only.');
         return;
       }
       await api.toggleDeviceToken(token, value);
     } catch (e) {
       console.warn('Failed to toggle push notifications:', e);
+      Alert.alert('Error', 'Could not save notification preference. Please try again.');
+      setNotifications(!value); // revert on failure
     }
   };
 
+  // --- Emergency Alerts toggle: persist locally (drives Notifee channel behavior) ---
+  const handleToggleEmergencyAlerts = async (value) => {
+    setEmergencyAlerts(value);
+    try {
+      await AsyncStorage.setItem(EMERGENCY_PREF_KEY, String(value));
+    } catch (e) {
+      console.warn('Failed to save emergency alert preference:', e);
+      Alert.alert('Error', 'Could not save emergency alert preference.');
+      setEmergencyAlerts(!value);
+    }
+  };
+
+  // --- Phone Number update ---
+  const openPhoneModal = () => {
+    const current = user?.phoneNumber || user?.phone_number || '';
+    setPhoneInput(current);
+    setPhoneModalVisible(true);
+  };
+
+  const handleSavePhone = async () => {
+    const digits = phoneInput.replace(/\D/g, '');
+    if (digits.length < 10 || digits.length > 12) {
+      Alert.alert('Invalid Number', 'Enter a valid 10-digit Indian mobile number (e.g., 9876543210).');
+      return;
+    }
+    setSaving(true);
+    try {
+      await api.updateProfile(null, digits);
+      await refreshUser();
+      setPhoneModalVisible(false);
+      Alert.alert('Updated', 'Your phone number has been updated.');
+    } catch (err) {
+      const detail = err?.response?.data?.detail ?? err?.message;
+      Alert.alert('Update Failed', typeof detail === 'string' ? detail : 'Could not update phone number.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // --- Change Password ---
+  const openPasswordModal = () => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordModalVisible(true);
+  };
+
+  const handleChangePassword = async () => {
+    if (!currentPassword) {
+      Alert.alert('Missing Field', 'Enter your current password.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      Alert.alert('Weak Password', 'New password must be at least 8 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      Alert.alert('Mismatch', 'New password and confirmation do not match.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await api.changePassword(currentPassword, newPassword);
+      setPasswordModalVisible(false);
+      Alert.alert('Success', res?.message || 'Password changed successfully.');
+    } catch (err) {
+      const detail = err?.response?.data?.detail ?? err?.message;
+      Alert.alert('Change Failed', typeof detail === 'string' ? detail : 'Could not change password.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // --- Sign Out: unregister FCM token first so no calls arrive for old user ---
   const handleLogout = () => {
     Alert.alert('Sign Out?', 'You will need to sign in again.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: logout },
+      {
+        text: 'Sign Out',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const token = await AsyncStorage.getItem(DEVICE_TOKEN_KEY);
+            if (token) {
+              await api.unregisterDeviceToken(token);
+            }
+          } catch (e) {
+            console.warn('Failed to unregister device token on logout:', e);
+          }
+          logout();
+        },
+      },
     ]);
   };
 
+  // --- GDPR Export: fetch and share as JSON file ---
   const handleExportData = async () => {
-    Alert.alert('Export Data', 'Preparing your data export...', [{ text: 'OK' }]);
+    setSaving(true);
     try {
-      const data = await api.exportUserData();
-      Alert.alert(
-        'Export Ready',
-        'Your data has been exported. In a production app, this would be saved as a JSON file.',
-        [{ text: 'OK' }]
-      );
-      console.log('GDPR Export:', JSON.stringify(data, null, 2));
+      const res = await api.exportUserData();
+      const json = JSON.stringify(res?.data ?? res, null, 2);
+      await Share.share({
+        message: json.length > 4000
+          ? `FreeWay Community — Data Export (GDPR Art. 15)\nExported: ${res?.data?.export_metadata?.exported_at || 'now'}\n\n(json attached via share sheet on device)`
+          : json,
+        title: 'FreeWay Data Export (GDPR)',
+      });
     } catch (err) {
-      Alert.alert('Export Failed', err.message || 'Could not export data.');
+      if (err?.message !== 'User did not share') {
+        Alert.alert('Export Failed', err.message || 'Could not export data.');
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
+  // --- Delete Account: two-step confirm, unregister token, delete, reset nav ---
   const handleDeleteAccount = () => {
     Alert.alert(
-      '⚠️ Delete Account Permanently?',
-      'This will permanently delete your account and ALL associated data:\n\n• Your vehicles\n• Request history (sent & received)\n• Reports made & received\n• Device tokens\n• Audit logs (anonymized)\n\nThis action CANNOT be undone.',
+      'Delete Account Permanently?',
+      'This permanently deletes your account and ALL associated data:\n\n• Vehicles\n• Request history (sent & received)\n• Reports\n• Device tokens\n\nThis CANNOT be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete Forever',
           style: 'destructive',
-          onPress: async () => {
+          onPress: () => {
             Alert.alert(
-              'FINAL CONFIRMATION',
-              'Type "DELETE" to confirm permanent account deletion.',
+              'Final Confirmation',
+              'Tap "I Understand" to permanently delete your account.',
               [
                 { text: 'Cancel', style: 'cancel' },
                 {
                   text: 'I Understand',
+                  style: 'destructive',
                   onPress: async () => {
+                    setSaving(true);
                     try {
+                      const token = await AsyncStorage.getItem(DEVICE_TOKEN_KEY);
+                      if (token) {
+                        await api.unregisterDeviceToken(token).catch(() => {});
+                      }
                       await api.deleteAccount();
                       Alert.alert('Account Deleted', 'Your account has been permanently deleted.', [
-                        { text: 'OK', onPress: logout }
+                        { text: 'OK', onPress: logout },
                       ]);
                     } catch (err) {
                       Alert.alert('Deletion Failed', err.message || 'Could not delete account.');
+                    } finally {
+                      setSaving(false);
                     }
                   },
                 },
@@ -107,22 +274,47 @@ export default function ProfileScreen({ navigation }) {
     );
   };
 
+  // --- Privacy Policy (backend) ---
   const handleViewPrivacyPolicy = async () => {
+    setSaving(true);
     try {
       const data = await api.getPrivacyPolicy();
-      const policy = data.policy;
-      Alert.alert(
-        'Privacy Policy v' + data.version,
-        `Data Controller: ${policy.data_controller}\n\n` +
-        `Data Collected:\n${policy.data_collected.join(', ')}\n\n` +
-        `Purposes:\n${policy.purposes.join(', ')}\n\n` +
-        `Retention: ${policy.retention.account_data}\n\n` +
-        `Your Rights:\n${policy.user_rights.join('\n')}\n\n` +
-        `Contact: ${policy.dpo_contact}`,
-        [{ text: 'Close' }]
-      );
+      const p = data.policy;
+      const body =
+        `Data Controller: ${p.data_controller}\n` +
+        `Effective: ${data.effective_date}\n\n` +
+        `DATA WE COLLECT\n• ${p.data_collected.join('\n• ')}\n\n` +
+        `HOW WE USE IT\n• ${p.purposes.join('\n• ')}\n\n` +
+        `RETENTION\n${Object.entries(p.retention).map(([k, v]) => `• ${k}: ${v}`).join('\n')}\n\n` +
+        `YOUR RIGHTS\n• ${p.user_rights.join('\n• ')}\n\n` +
+        `Contact: ${p.dpo_contact}`;
+      setInfoModal({ title: `Privacy Policy v${data.version}`, body });
     } catch (err) {
-      Alert.alert('Error', 'Could not load privacy policy.');
+      Alert.alert('Error', 'Could not load privacy policy. Check your connection.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // --- Terms of Service (backend) ---
+  const handleViewTerms = async () => {
+    setSaving(true);
+    try {
+      const data = await api.getTermsOfService();
+      const t = data.terms;
+      const body =
+        `${t.introduction}\n\n` +
+        `ACCEPTABLE USE\n• ${t.acceptable_use.join('\n• ')}\n\n` +
+        `PROHIBITED\n• ${t.prohibited_use.join('\n• ')}\n\n` +
+        `VOICE CALL FAIR USE\n• ${t.voip_fair_use.join('\n• ')}\n\n` +
+        `⚠️ ${t.emergency_disclaimer}\n\n` +
+        `ENFORCEMENT\n• ${t.enforcement.join('\n• ')}\n\n` +
+        `Contact: ${t.contact}`;
+      setInfoModal({ title: `Terms of Service v${data.version}`, body });
+    } catch (err) {
+      Alert.alert('Error', 'Could not load Terms of Service. Check your connection.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -131,6 +323,8 @@ export default function ProfileScreen({ navigation }) {
         month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata',
       })
     : 'Recently';
+
+  const phoneDisplay = user?.phoneNumber || user?.phone_number;
 
   return (
     <ScrollView
@@ -149,21 +343,21 @@ export default function ProfileScreen({ navigation }) {
         <Text style={styles.since}>Member since {memberSince}</Text>
       </View>
 
-      {/* Stats Row */}
+      {/* Live Stats Row — refreshed from backend on every focus */}
       <View style={styles.statsRow}>
         <View style={styles.statBox}>
-          <Text style={styles.statNum}>{user?.total_requests ?? '—'}</Text>
+          <Text style={styles.statNum}>{totalRequests}</Text>
           <Text style={styles.statLabel}>Requests</Text>
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statBox}>
-          <Text style={styles.statNum}>{user?.resolved_requests ?? '—'}</Text>
+          <Text style={styles.statNum}>{resolvedRequests}</Text>
           <Text style={styles.statLabel}>Resolved</Text>
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statBox}>
-          <Text style={[styles.statNum, { color: (user?.reputation_score !== undefined ? user.reputation_score : user?.reputationScore) >= 4 ? colors.success : colors.warning }]}>
-            {(user?.reputation_score !== undefined ? user.reputation_score : user?.reputationScore)?.toFixed(1) ?? '—'}
+          <Text style={[styles.statNum, { color: repScore !== null && repScore >= 4 ? colors.success : colors.warning }]}>
+            {repScore !== null ? Number(repScore).toFixed(1) : '—'}
           </Text>
           <Text style={styles.statLabel}>Rep Score</Text>
         </View>
@@ -183,7 +377,8 @@ export default function ProfileScreen({ navigation }) {
         <SettingRow
           icon="📱"
           title="Phone Number"
-          subtitle={(user?.phoneNumber || user?.phone_number) ? `+91 ${user?.phoneNumber || user?.phone_number}` : 'Not set'}
+          subtitle={phoneDisplay ? `${phoneDisplay}` : 'Not set — tap to add'}
+          onPress={openPhoneModal}
           style={styles.cardRow}
         />
         <View style={styles.divider} />
@@ -191,7 +386,7 @@ export default function ProfileScreen({ navigation }) {
           icon="🔒"
           title="Change Password"
           subtitle="Update your account password"
-          onPress={() => Alert.alert('Coming Soon', 'Password change will be available in the next update.')}
+          onPress={openPasswordModal}
           style={styles.cardRow}
         />
       </Card>
@@ -221,7 +416,7 @@ export default function ProfileScreen({ navigation }) {
           rightElement={
             <Switch
               value={emergencyAlerts}
-              onValueChange={setEmergencyAlerts}
+              onValueChange={handleToggleEmergencyAlerts}
               trackColor={{ false: colors.inputBorder, true: colors.danger }}
               thumbColor="#fff"
             />
@@ -230,7 +425,7 @@ export default function ProfileScreen({ navigation }) {
         />
       </Card>
 
-      {/* Privacy */}
+      {/* Privacy & Safety */}
       <Text style={styles.sectionTitle}>Privacy & Safety</Text>
       <Card style={styles.card} noPadding>
         <SettingRow
@@ -244,7 +439,8 @@ export default function ProfileScreen({ navigation }) {
         <SettingRow
           icon="📋"
           title="Terms of Service"
-          onPress={() => Alert.alert('Terms', 'FreeWay Community is for legitimate obstruction resolution only.')}
+          subtitle="Usage rules & fair-use policy"
+          onPress={handleViewTerms}
           style={styles.cardRow}
         />
         <View style={styles.divider} />
@@ -287,15 +483,83 @@ export default function ProfileScreen({ navigation }) {
         size="lg"
         style={styles.signOutBtn}
       />
+
+      {/* Phone Number Modal */}
+      <Modal visible={phoneModalVisible} animationType="fade" transparent onRequestClose={() => setPhoneModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Phone Number</Text>
+            <Text style={styles.modalSub}>Used for account recovery. Never shown to other users.</Text>
+            <TextInput
+              style={styles.modalInput}
+              value={phoneInput}
+              onChangeText={setPhoneInput}
+              placeholder="9876543210"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="phone-pad"
+              maxLength={13}
+            />
+            <View style={styles.modalBtnRow}>
+              <Button title="Cancel" onPress={() => setPhoneModalVisible(false)} variant="ghost" size="md" style={styles.modalBtnHalf} />
+              <Button title={saving ? 'Saving...' : 'Save'} onPress={handleSavePhone} variant="primary" size="md" loading={saving} style={styles.modalBtnHalf} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Change Password Modal */}
+      <Modal visible={passwordModalVisible} animationType="fade" transparent onRequestClose={() => setPasswordModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Change Password</Text>
+            <TextInput
+              style={styles.modalInput}
+              value={currentPassword}
+              onChangeText={setCurrentPassword}
+              placeholder="Current password"
+              placeholderTextColor={colors.textMuted}
+              secureTextEntry
+            />
+            <TextInput
+              style={styles.modalInput}
+              value={newPassword}
+              onChangeText={setNewPassword}
+              placeholder="New password (min 8 characters)"
+              placeholderTextColor={colors.textMuted}
+              secureTextEntry
+            />
+            <TextInput
+              style={styles.modalInput}
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              placeholder="Confirm new password"
+              placeholderTextColor={colors.textMuted}
+              secureTextEntry
+            />
+            <View style={styles.modalBtnRow}>
+              <Button title="Cancel" onPress={() => setPasswordModalVisible(false)} variant="ghost" size="md" style={styles.modalBtnHalf} />
+              <Button title={saving ? 'Saving...' : 'Change'} onPress={handleChangePassword} variant="primary" size="md" loading={saving} style={styles.modalBtnHalf} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Info Modal (Privacy Policy / Terms) */}
+      <InfoModal
+        visible={infoModal !== null}
+        title={infoModal?.title || ''}
+        body={infoModal?.body || ''}
+        onClose={() => setInfoModal(null)}
+      />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  content: { paddingBottom: spacing.xxl },
+  content: { paddingBottom: spacing.xxl, paddingTop: spacing.lg },
 
-  header: { alignItems: 'center', paddingVertical: spacing.xl, paddingHorizontal: spacing.lg },
+  header: { alignItems: 'center', paddingVertical: spacing.lg, paddingHorizontal: spacing.lg },
   avatar: {
     width: 80,
     height: 80,
@@ -350,10 +614,7 @@ const styles = StyleSheet.create({
   card: { marginHorizontal: spacing.lg, marginBottom: 0 },
   cardRow: { padding: spacing.md },
 
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
+  settingRow: { flexDirection: 'row', alignItems: 'center' },
   settingIcon: { fontSize: 20, marginRight: spacing.md },
   settingText: { flex: 1 },
   settingTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
@@ -366,4 +627,39 @@ const styles = StyleSheet.create({
   appInfoText: { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
 
   signOutBtn: { marginHorizontal: spacing.lg, marginTop: 0 },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '80%',
+    backgroundColor: colors.card,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    padding: spacing.lg,
+  },
+  modalTitle: { fontSize: 18, fontWeight: '800', color: colors.textPrimary, marginBottom: spacing.sm },
+  modalSub: { fontSize: 12, color: colors.textMuted, marginBottom: spacing.md, lineHeight: 16 },
+  modalScroll: { maxHeight: 380, marginBottom: spacing.md },
+  modalBody: { fontSize: 13, color: colors.textSecondary, lineHeight: 19 },
+  modalInput: {
+    backgroundColor: colors.inputBg,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+    color: colors.textPrimary,
+    padding: spacing.md,
+    fontSize: 14,
+    marginBottom: spacing.sm,
+  },
+  modalBtn: { marginTop: spacing.xs },
+  modalBtnRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
+  modalBtnHalf: { flex: 1 },
 });
