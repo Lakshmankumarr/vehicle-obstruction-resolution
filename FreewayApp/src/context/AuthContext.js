@@ -12,7 +12,7 @@ import React, {
 } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "../api/client";
-import { registerForPushNotificationsAsync, setupNotificationListeners } from "../services/notificationService";
+import { registerForPushNotificationsAsync, setupNotificationListeners, setupTokenRefreshListener } from "../services/notificationService";
 
 const AuthContext = createContext(null);
 
@@ -61,6 +61,7 @@ export function AuthProvider({ children }) {
             // Register for push notifications after restoring session
             try {
               await registerForPushNotificationsAsync(me.id);
+              setupTokenRefreshListener();
             } catch (e) {
               console.warn("Failed to register push notifications on session restore:", e);
             }
@@ -148,6 +149,7 @@ export function AuthProvider({ children }) {
     // Register for push notifications after successful login
     try {
       await registerForPushNotificationsAsync(normalizedUser.id);
+      setupTokenRefreshListener();
     } catch (e) {
       console.warn("Failed to register for push notifications:", e);
     }
@@ -182,6 +184,7 @@ export function AuthProvider({ children }) {
         // Register for push notifications after successful registration
         try {
           await registerForPushNotificationsAsync(me.id);
+          setupTokenRefreshListener();
         } catch (e) {
           console.warn("Failed to register for push notifications:", e);
         }

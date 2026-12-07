@@ -1,16 +1,29 @@
 /**
- * FreeWay Community — Notification Service
- * Handles FCM token registration and push notification listeners
+ * FreeWay Community - Notification Service
+ * Handles FCM token registration, background full-screen incoming call alerts (Notifee),
+ * and push notification listeners using React Native Firebase.
  */
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import { api } from '../api/client';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import messaging from '@react-native-firebase/messaging';
+import notifee, {
+  AndroidImportance,
+  AndroidCategory,
+  AndroidVisibility,
+  EventType,
+  AndroidAudioUsage,
+  AndroidAudioContentType,
+} from '@notifee/react-native';
 
 const DEVICE_TOKEN_KEY = '@freeway:device_token';
+const PENDING_CALL_KEY = '@freeway:pending_incoming_call';
+const INCOMING_CALL_CHANNEL_ID = 'freeway_incoming_calls_v1';
+const EMERGENCY_ALARM_CHANNEL_ID = 'freeway_emergency_alarm_v1';
+const OBSTRUCTION_REQUEST_CHANNEL_ID = 'freeway_requests_high_v1';
 
-// Configure notification behavior
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
@@ -19,39 +32,304 @@ Notifications.setNotificationHandler({
   }),
 });
 
+export async function ensureIncomingCallChannel() {
+  if (Platform.OS !== 'android') return INCOMING_CALL_CHANNEL_ID;
+  await notifee.createChannel({
+    id: INCOMING_CALL_CHANNEL_ID,
+    name: 'Incoming Voice Calls',
+    importance: AndroidImportance.HIGH,
+    sound: 'ringtone',
+    vibration: true,
+    vibrationPattern: [300, 800, 1000, 800],
+    visibility: AndroidVisibility.PUBLIC,
+    bypassDnd: true,
+  });
+  return INCOMING_CALL_CHANNEL_ID;
+}
+
+export async function ensureEmergencyAlarmChannel() {
+  if (Platform.OS !== 'android') return EMERGENCY_ALARM_CHANNEL_ID;
+  await notifee.createChannel({
+    id: EMERGENCY_ALARM_CHANNEL_ID,
+    name: 'Emergency Alarm',
+    importance: AndroidImportance.HIGH,
+    bypassDnd: true,
+    sound: 'ringtone',
+    loopSound: true,
+    visibility: AndroidVisibility.PUBLIC,
+    audioAttributes: {
+      usage: AndroidAudioUsage.USAGE_ALARM,
+      contentType: AndroidAudioContentType.SONIFICATION,
+    },
+  });
+  return EMERGENCY_ALARM_CHANNEL_ID;
+}
+
+export async function ensureObstructionRequestChannel() {
+  if (Platform.OS !== 'android') return OBSTRUCTION_REQUEST_CHANNEL_ID;
+  await notifee.createChannel({
+    id: OBSTRUCTION_REQUEST_CHANNEL_ID,
+    name: 'Obstruction Requests',
+    importance: AndroidImportance.HIGH,
+    sound: 'ringtone',
+    vibration: true,
+    vibrationPattern: [300, 800, 1000, 800],
+    visibility: AndroidVisibility.PUBLIC,
+    bypassDnd: true,
+  });
+  return OBSTRUCTION_REQUEST_CHANNEL_ID;
+}
+
+export async function displayIncomingCallNotification(data) {
+  if (!data?.callId) return;
+  const channelId = await ensureIncomingCallChannel();
+
+  // Persist pending call so cold-start / full-screen launch opens CallScreen immediately
+  await AsyncStorage.setItem(PENDING_CALL_KEY, JSON.stringify(data));
+
+  await notifee.displayNotification({
+    id: `call_${data.callId}`,
+    title: data.title || '📞 Incoming Voice Call',
+    body: data.body || `Call from ${data.callerId || 'FreeWay User'}`,
+    data,
+    android: {
+      channelId,
+      importance: AndroidImportance.HIGH,
+      category: AndroidCategory.CALL,
+      visibility: AndroidVisibility.PUBLIC,
+      sound: 'ringtone',
+      loopSound: true,
+      ongoing: true,
+      autoCancel: false,
+      timeoutAfter: 30000,
+      vibrationPattern: [300, 800, 1000, 800],
+      pressAction: {
+        id: 'default',
+        launchActivity: 'default',
+      },
+      fullScreenAction: {
+        id: 'incoming_call',
+        launchActivity: 'default',
+      },
+      actions: [
+        {
+          title: '✅ Answer',
+          pressAction: { id: 'accept_call', launchActivity: 'default' },
+        },
+        {
+          title: '📵 Decline',
+          pressAction: { id: 'decline_call' },
+        },
+      ],
+    },
+  });
+}
+
+export async function displayEmergencyNotification(data) {
+  if (!data?.requestId) return;
+  const channelId = await ensureEmergencyAlarmChannel();
+
+  try {
+    await notifee.displayNotification({
+      id: `emergency_${data.requestId}`,
+      title: data.title || '🚨 Emergency Alert',
+      body: data.body || 'Urgent: Vehicle obstruction requires immediate attention',
+      data,
+      android: {
+        channelId,
+        importance: AndroidImportance.HIGH,
+        category: AndroidCategory.ALARM,
+        visibility: AndroidVisibility.PUBLIC,
+        sound: 'ringtone',
+        loopSound: true,
+        ongoing: true,
+        autoCancel: false,
+        vibrationPattern: [0, 500, 200, 500],
+        pressAction: {
+          id: 'default',
+          launchActivity: 'default',
+        },
+        fullScreenAction: {
+          id: 'emergency_alert',
+          launchActivity: 'default',
+        },
+        actions: [
+          {
+            title: '✅ Acknowledge',
+            pressAction: { id: 'acknowledge_emergency', launchActivity: 'default' },
+          },
+        ],
+      },
+    });
+  } catch (e) {
+    console.warn('Failed to display emergency notification:', e);
+  }
+}
+
+export async function displayObstructionRequestNotification(data) {
+  if (!data?.requestId) return;
+  const channelId = await ensureObstructionRequestChannel();
+
+  try {
+    await notifee.displayNotification({
+      id: `request_${data.requestId}`,
+      title: data.title || '🚗 Vehicle Move Request',
+      body: data.body || `Your vehicle ${data.vehicle || 'is blocking someone'}. Please move it.`,
+      data,
+      android: {
+        channelId,
+        importance: AndroidImportance.HIGH,
+        category: AndroidCategory.TRANSPORT,
+        visibility: AndroidVisibility.PUBLIC,
+        sound: 'ringtone',
+        ongoing: false,
+        autoCancel: true,
+        vibrationPattern: [300, 800, 1000, 800],
+        pressAction: {
+          id: 'default',
+          launchActivity: 'default',
+        },
+        // Heads-up banner settings
+        headsUp: true,
+        timeoutAfter: 0, // No timeout for standard requests
+      },
+    });
+  } catch (e) {
+    console.warn('Failed to display obstruction request notification:', e);
+  }
+}
+
+export async function cancelIncomingCallNotification(callId) {
+  try {
+    await AsyncStorage.removeItem(PENDING_CALL_KEY);
+    if (callId) {
+      await notifee.cancelNotification(`call_${callId}`);
+    } else {
+      await notifee.cancelAllNotifications();
+    }
+  } catch (e) {
+    console.warn('Failed to cancel incoming call notification:', e);
+  }
+}
+
+export async function consumePendingIncomingCall() {
+  try {
+    const raw = await AsyncStorage.getItem(PENDING_CALL_KEY);
+    if (!raw) return null;
+    await AsyncStorage.removeItem(PENDING_CALL_KEY);
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+// Background FCM handler (runs when app is on home screen, backgrounded, or killed)
+try {
+  messaging().setBackgroundMessageHandler(async remoteMessage => {
+    console.log('Firebase background message:', remoteMessage);
+    const data = remoteMessage?.data;
+    const isEmergency = data?.isEmergency === 'true' || data?.priority === 'emergency';
+    try {
+      if (isEmergency) {
+        await displayEmergencyNotification(data);
+      } else if (data?.type === 'INCOMING_CALL' && data?.callId) {
+        await displayIncomingCallNotification(data);
+      } else if (data?.type === 'OBSTRUCTION_REQUEST' && data?.requestId) {
+        // Display heads-up notification for standard obstruction requests
+        await displayObstructionRequestNotification(data);
+      } else if (data?.type === 'CALL_TERMINATED' && data?.callId) {
+        await cancelIncomingCallNotification(data.callId);
+      }
+    } catch (e) {
+      console.warn('Background message handler error:', e);
+    }
+  });
+} catch (e) {
+  console.warn('Background message handler registration skipped:', e);
+}
+
+// Background Notifee action handler (e.g., tapping Decline directly from notification shade)
+try {
+  notifee.onBackgroundEvent(async ({ type, detail }) => {
+    const data = detail.notification?.data;
+    if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'decline_call' && data?.callId) {
+      await cancelIncomingCallNotification(data.callId);
+      try {
+        await api.terminateCallSession(data.callId, 'declined');
+      } catch (err) {
+        console.warn('Background decline failed:', err);
+      }
+    } else if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'acknowledge_emergency' && data?.requestId) {
+      try {
+        await api.acknowledgeEmergency(data.requestId);
+      } catch (err) {
+        console.warn('Background emergency acknowledge failed:', err);
+      }
+    }
+  });
+} catch (e) {
+  console.warn('Notifee background event registration skipped:', e);
+}
+
 export async function registerForPushNotificationsAsync(userId) {
   let token;
 
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('freeway_notifications', {
-      name: 'Freeway Notifications',
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#3B82F6',
-      sound: 'default',
-      enableVibrate: true,
-    });
+  await ensureIncomingCallChannel();
+  await ensureEmergencyAlarmChannel();
+  await ensureObstructionRequestChannel();
+
+  try {
+    await notifee.requestPermission();
+    const authStatus = await messaging().requestPermission();
+    const enabled =
+      authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
+      authStatus === messaging.AuthorizationStatus.PROVISIONAL;
+
+    if (enabled) {
+      // Register device for remote messages before getting token
+      try {
+        await messaging().registerDeviceForRemoteMessages();
+      } catch (regErr) {
+        console.warn('registerDeviceForRemoteMessages failed:', regErr);
+      }
+      token = await messaging().getToken();
+      console.log('Firebase FCM token:', token);
+    }
+  } catch (error) {
+    console.warn('Firebase messaging token failed, falling back to Expo:', error);
   }
 
-  if (Device.isDevice) {
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
-    if (existingStatus !== 'granted') {
-      const { status } = await Notifications.requestPermissionsAsync();
-      finalStatus = status;
+  if (!token) {
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('freeway_notifications', {
+        name: 'Freeway Notifications',
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#3B82F6',
+        sound: 'default',
+        enableVibrate: true,
+      });
     }
-    if (finalStatus !== 'granted') {
-      console.warn('Failed to get push token for push notification!');
-      return;
+
+    if (Device.isDevice) {
+      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      let finalStatus = existingStatus;
+      if (existingStatus !== 'granted') {
+        const { status } = await Notifications.requestPermissionsAsync();
+        finalStatus = status;
+      }
+      if (finalStatus !== 'granted') {
+        console.warn('Failed to get push token for push notification!');
+        return;
+      }
+      token = (await Notifications.getExpoPushTokenAsync({
+        projectId: '1bc530e3-7920-4593-b6ac-1cfba6738bfd',
+      })).data;
+    } else {
+      console.warn('Must use physical device for Push Notifications');
     }
-    token = (await Notifications.getExpoPushTokenAsync({
-      projectId: '1bc530e3-7920-4593-b6ac-1cfba6738bfd',
-    })).data;
-  } else {
-    console.warn('Must use physical device for Push Notifications');
   }
 
-  // Register token with backend and persist locally
   if (token) {
     try {
       await api.registerDeviceToken(token, 'ANDROID');
@@ -65,27 +343,169 @@ export async function registerForPushNotificationsAsync(userId) {
   return token;
 }
 
-export function setupNotificationListeners(navigation) {
-  // Handle notification received while app is foreground
-  const foregroundSubscription = Notifications.addNotificationReceivedListener(notification => {
-    console.log('Notification received:', notification);
+export function setupTokenRefreshListener() {
+  const unsubscribe = messaging().onTokenRefresh(token => {
+    console.log('FCM token refreshed:', token);
+    api.registerDeviceToken(token, 'ANDROID');
+    AsyncStorage.setItem(DEVICE_TOKEN_KEY, token);
   });
+  return () => {
+    if (typeof unsubscribe === 'function') unsubscribe();
+  };
+}
 
-  // Handle notification tap (when app is background/killed)
-  const responseSubscription = Notifications.addNotificationResponseReceivedListener(response => {
-    const data = response.notification.request.content.data;
-    console.log('Notification response:', response);
-
-    // Navigate based on notification type
-    if (data?.type === 'OBSTRUCTION_REQUEST' && data?.requestId) {
-      navigation.navigate('RequestDetail', { requestId: data.requestId });
-    } else if (data?.type === 'REQUEST_RESPONSE' && data?.requestId) {
-      navigation.navigate('RequestDetail', { requestId: data.requestId });
+export function setupNotificationListeners(navigation) {
+  // Check if app was opened from a full-screen incoming call intent
+  consumePendingIncomingCall().then(pending => {
+    if (pending?.callId) {
+      cancelIncomingCallNotification(pending.callId);
+      handleNotificationNavigation(navigation, pending);
     }
   });
 
+  notifee.getInitialNotification().then(initial => {
+    const data = initial?.notification?.data;
+    if (data?.type === 'INCOMING_CALL' && data?.callId) {
+      cancelIncomingCallNotification(data.callId);
+      handleNotificationNavigation(navigation, data);
+    } else if (data?.type === 'EMERGENCY_ALERT' && data?.requestId) {
+      handleNotificationNavigation(navigation, data);
+    }
+  });
+
+  const foregroundNotifeeUnsub = notifee.onForegroundEvent(({ type, detail }) => {
+    const data = detail.notification?.data;
+    if ((type === EventType.PRESS || type === EventType.ACTION_PRESS) && data?.callId) {
+      cancelIncomingCallNotification(data.callId);
+      if (detail.pressAction?.id === 'decline_call') {
+        api.terminateCallSession(data.callId, 'declined').catch(() => {});
+      } else if (detail.pressAction?.id === 'acknowledge_emergency') {
+        api.acknowledgeEmergency(data.requestId).catch(() => {});
+      } else {
+        handleNotificationNavigation(navigation, data);
+      }
+    }
+  });
+
+  const foregroundSubscription = Notifications.addNotificationReceivedListener(notification => {
+    console.log('Expo notification received:', notification);
+  });
+
+  const responseSubscription = Notifications.addNotificationResponseReceivedListener(response => {
+    const data = response.notification.request.content.data;
+    console.log('Expo notification response:', response);
+    handleNotificationNavigation(navigation, data);
+  });
+
+  const onMessageListener = messaging().onMessage(async remoteMessage => {
+    console.log('Firebase foreground message:', remoteMessage);
+    const data = remoteMessage?.data;
+    const isEmergency = data?.isEmergency === 'true' || data?.priority === 'emergency';
+    try {
+      if (isEmergency) {
+        await displayEmergencyNotification(data);
+      } else if (data?.type === 'OBSTRUCTION_REQUEST' && data?.requestId) {
+        // Display heads-up notification for obstruction requests in foreground
+        await displayObstructionRequestNotification(data);
+      } else if (data?.type === 'CALL_TERMINATED' && data?.callId) {
+        await cancelIncomingCallNotification(data.callId);
+      }
+    } catch (e) {
+      console.warn('Foreground message handler error:', e);
+    }
+    handleNotificationNavigation(navigation, data);
+  });
+
   return () => {
-    foregroundSubscription.remove();
-    responseSubscription.remove();
+    foregroundNotifeeUnsub?.();
+    foregroundSubscription?.remove?.();
+    responseSubscription?.remove?.();
+    if (typeof onMessageListener === 'function') onMessageListener();
   };
+}
+
+function handleNotificationNavigation(navigation, data) {
+  if (!data || !navigation) return;
+
+  // Get current user ID from AsyncStorage to filter notifications
+  // This is called asynchronously, so we'll check the user ID when available
+  const filterAndNavigate = async () => {
+    try {
+      const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default;
+      const userData = await AsyncStorage.getItem('@freeway:user');
+      const currentUserId = userData ? JSON.parse(userData).id : null;
+
+      // For incoming request/call notifications, ONLY navigate if current user is the RECEIVER
+      // and NOT the sender (receiverId === currentUser.id && senderId !== currentUser.id)
+      if (data.type === 'OBSTRUCTION_REQUEST' && data.requestId) {
+        // Check if current user is the sender - if so, DON'T navigate to receiver view
+        if (data.senderId && data.senderId === currentUserId) {
+          console.log('Ignoring OBSTRUCTION_REQUEST notification - current user is the sender');
+          return;
+        }
+        // Only navigate if we're the receiver (receiverId matches current user)
+        if (data.receiverId && data.receiverId !== currentUserId) {
+          console.log('Ignoring OBSTRUCTION_REQUEST notification - not for current user');
+          return;
+        }
+        navigation.navigate('RequestDetail', { requestId: data.requestId });
+      } else if (data.type === 'REQUEST_RESPONSE' && data.requestId) {
+        // Check if current user is the receiver - if so, DON'T navigate to sender view
+        if (data.receiverId && data.receiverId === currentUserId) {
+          console.log('Ignoring REQUEST_RESPONSE notification - current user is the receiver');
+          return;
+        }
+        navigation.navigate('RequestDetail', { requestId: data.requestId });
+      } else if (
+        (data.type === 'INCOMING_CALL' || data.type === 'CALL_INCOMING') &&
+        data.callId
+      ) {
+        // Check if current user is the caller - if so, DON'T navigate to receiver view
+        if (data.callerId && data.callerId === currentUserId) {
+          console.log('Ignoring INCOMING_CALL notification - current user is the caller');
+          return;
+        }
+        // Only navigate if we're the callee
+        if (data.calleeId && data.calleeId !== currentUserId) {
+          console.log('Ignoring INCOMING_CALL notification - not for current user');
+          return;
+        }
+        cancelIncomingCallNotification(data.callId);
+        navigation.navigate('CallScreen', {
+          callId: data.callId,
+          callerId: data.callerId || data.maskedCaller,
+          calleeId: data.calleeId || data.maskedCallee,
+          isCaller: false,
+        });
+      } else if (data.type === 'CALL_TERMINATED' && data.callId) {
+        console.log('Call terminated:', data.reason);
+      } else if (data.type === 'EMERGENCY_ALERT' && data.requestId) {
+        // Emergency alerts are broadcast to all nearby - allow navigation
+        navigation.navigate('RequestDetail', { requestId: data.requestId });
+      }
+    } catch (err) {
+      console.warn('Error filtering notification navigation:', err);
+      // Fallback: navigate without filtering if we can't get user ID
+      if (data.type === 'OBSTRUCTION_REQUEST' && data.requestId) {
+        navigation.navigate('RequestDetail', { requestId: data.requestId });
+      } else if (data.type === 'REQUEST_RESPONSE' && data.requestId) {
+        navigation.navigate('RequestDetail', { requestId: data.requestId });
+      } else if (
+        (data.type === 'INCOMING_CALL' || data.type === 'CALL_INCOMING') &&
+        data.callId
+      ) {
+        cancelIncomingCallNotification(data.callId);
+        navigation.navigate('CallScreen', {
+          callId: data.callId,
+          callerId: data.callerId || data.maskedCaller,
+          calleeId: data.calleeId || data.maskedCallee,
+          isCaller: false,
+        });
+      } else if (data.type === 'EMERGENCY_ALERT' && data.requestId) {
+        navigation.navigate('RequestDetail', { requestId: data.requestId });
+      }
+    }
+  };
+
+  filterAndNavigate();
 }

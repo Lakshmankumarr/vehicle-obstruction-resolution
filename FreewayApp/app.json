@@ -12,8 +12,32 @@
       "adaptiveIcon": {
         "backgroundColor": "#0B0F19"
       },
-      "package": "com.freewaycommunity.app"
+      "package": "com.freewaycommunity.app",
+      "permissions": [
+        "READ_MEDIA_IMAGES",
+        "CAMERA",
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS",
+        "BLUETOOTH_CONNECT",
+        "VIBRATE",
+        "WAKE_LOCK",
+        "POST_NOTIFICATIONS",
+        "USE_FULL_SCREEN_INTENT",
+        "ACCESS_NOTIFICATION_POLICY"
+      ]
     },
+    "plugins": [
+      "@react-native-firebase/app",
+      "@react-native-firebase/messaging",
+      [
+        "@notifee/react-native",
+        {
+          "android": {
+            "includeFirebaseMessaging": true
+          }
+        }
+      ]
+    ],
     "updates": {
       "enabled": false,
       "checkAutomatically": "NEVER"
