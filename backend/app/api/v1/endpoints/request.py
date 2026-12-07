@@ -97,3 +97,26 @@ def get_request_status(
     """Retrieves real-time status and countdown timer for an active request."""
     res = request_service.get_request_detail(db=db, user=current_user, request_id=request_id)
     return RequestDetailResponse(**res)
+
+
+@router.post("/{request_id}/escalate", response_model=RequestActionResponse)
+def escalate_request(
+    request_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Escalates a pending request after 10-minute timeout."""
+    res = request_service.escalate_request(db=db, user=current_user, request_id=request_id)
+    return RequestActionResponse(**res)
+
+
+@router.post("/{request_id}/eta", response_model=RequestActionResponse)
+def update_request_eta(
+    request_id: UUID,
+    eta_minutes: int = 0,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Updates the vehicle owner's ETA on the request."""
+    res = request_service.update_request_eta(db=db, user=current_user, request_id=request_id, eta_minutes=eta_minutes)
+    return RequestActionResponse(**res)

@@ -6,16 +6,18 @@ FreeWay Community is a privacy-focused mobile application that resolves vehicle 
 
 ## Architecture
 
-The system follows a client-server architecture with clear separation between frontend, backend, and external services.
+The system follows a client-server architecture with clear separation between frontend, backend, and external services. All services run on free tiers—no paid Blaze plan or PSTN services required.
 
 ```mermaid
 graph TD
     A[React Native Mobile App] -->|HTTPS/REST API| B[Backend API Server]
-    B -->|Query/Store| C[Database]
+    B -->|Query/Store| C[Firestore Database - Free Spark Plan]
     B -->|Process Images| D[ALPR Library]
     B -->|Send Notifications| E[Firebase Cloud Messaging]
     E -->|Push Notifications| A
     B -->|Temporary Storage| F[Image Storage]
+    A -->|In-App VoIP| G[Agora RTC Free Plan - 10k min/mo recurring]
+    C -->|Real-time Listeners| A
     
     style A fill:#e1f5ff
     style B fill:#fff4e1
@@ -23,6 +25,7 @@ graph TD
     style D fill:#f3e5f5
     style E fill:#ffe0b2
     style F fill:#ffebee
+    style G fill:#e8f5e9
 ```
 
 
@@ -296,29 +299,6 @@ INTERFACE ReportService
   PROCEDURE blockUser(userId: UUID, duration: Integer): Boolean
   PROCEDURE getReportHistory(userId: UUID): List<Report>
 END INTERFACE
-
-STRUCTURE Report
-  id: UUID
-  reporterId: UUID
-  targetUserId: UUID
-  reason: ReportReason
-  timestamp: Timestamp
-  status: ReportStatus
-END STRUCTURE
-
-ENUM ReportReason
-  SPAM
-  HARASSMENT
-  FALSE_REQUEST
-  ABUSE
-  OTHER
-END ENUM
-
-STRUCTURE RateLimitStatus
-  allowed: Boolean
-  remainingRequests: Integer
-  resetTime: Timestamp
-END STRUCTURE
 ```
 
 **Responsibilities**:
@@ -327,6 +307,34 @@ END STRUCTURE
 - Track user behavior patterns
 - Apply temporary blocks for repeated abuse
 - Provide admin interface for report review
+
+
+### Component 7: VoIP Service (Agora RTC Free Plan - Permanently Free)
+
+**Purpose**: Provides in-app voice calling without phone numbers, using Agora RTC Free Plan (10,000 free audio minutes/month, recurring monthly with no expiration, no credit card required). Runs entirely client-side with Firestore real-time signaling on the free Spark plan. Uses App ID only (Testing Mode - no token server required).
+
+**Interface**:
+```pascal
+INTERFACE VoIPService
+  PROCEDURE initialize(appID: String): Boolean
+  PROCEDURE joinChannel(channelName: String, userID: String, token: String): Boolean
+  PROCEDURE leaveChannel(): Boolean
+  PROCEDURE muteLocalAudioStream(muted: Boolean): Boolean
+  PROCEDURE onUserJoined(callback: Function): Void
+  PROCEDURE onUserOffline(callback: Function): Void
+  PROCEDURE onConnectionStateChanged(callback: Function): Void
+  PROCEDURE enableAudioVolumeIndication(interval: Integer, smooth: Integer): Boolean
+END INTERFACE
+```
+
+**Responsibilities**:
+- Initialize Agora RTC engine with free tier App ID (Testing Mode - no certificate/token required)
+- Join/leave ephemeral voice channels identified by `callId` (voice-only, camera off, ClientRoleBroadcaster)
+- Handle microphone mute/unmute
+- Listen for remote user join/leave events
+- Handle connection state changes (connected, reconnecting, disconnected)
+- Handle app background/foreground for call continuity
+- Never expose phone numbers—identity via Firebase `userId` + `callId` only
 
 ## Data Models
 
@@ -418,6 +426,31 @@ END STRUCTURE
 - One user can have multiple tokens (multiple devices)
 - Inactive tokens removed after 90 days
 - lastUsedAt updated on successful notification delivery
+
+
+### CallSession Model (VoIP - Agora RTC Free Plan)
+
+```pascal
+STRUCTURE CallSession
+  callId: UUID (Primary Key, same as Firestore document ID)
+  callerId: UUID (Foreign Key -> User.id, Indexed)
+  calleeId: UUID (Foreign Key -> User.id, Indexed)
+  requestId: UUID (Foreign Key -> Request.id, Indexed)
+  channelName: String (Same as callId for Agora voice channel)
+  status: CallStatus (Indexed)  // RINGING, ACTIVE, ENDED, DECLINED, MISSED
+  createdAt: Timestamp (Indexed)
+  startedAt: Timestamp (Nullable)
+  endedAt: Timestamp (Nullable)
+END STRUCTURE
+```
+
+**Validation Rules**:
+- callerId and calleeId must be different
+- status must be valid CallStatus enum value
+- channelName = callId (Agora voice channel name)
+- roomId = callId (ZEGOCLOUD audio room ID)
+- No phoneNumber fields required - privacy via userId + callId
+- Created on Spark plan via client-side Firestore write
 
 
 ### Report Model

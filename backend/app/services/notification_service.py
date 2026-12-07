@@ -4,8 +4,19 @@ Fixes:
 - Section 99 Issue 12: Uses DeviceToken table exclusively
 - Section 99 Issue 27: Asynchronous delivery via background thread, never blocks API thread
 - Provides robust Mock/Console notification provider for offline/development/test modes
+- Section 99 Issue 11: Abuse restrictions persist (strikeCount, isBanned, isFlagged)
+- Section 99 Issue 14: Users can own multiple vehicles
+- Section 99 Issue 15: Masked vehicle plates returned to preserve privacy
+- Section 99 Issue 28: Requester message is persisted
+- Section 99 Issue 29: License plate is normalized prior to processing
+- Section 99 Issue 7: Pure timezone-aware UTC timestamps
+- Section 99 Issue 8: Replaced naive IST datetime with DateTime(timezone=True)
+- Section 99 Issue 10: defined isFlagged property
+- Section 99 Issue 13: Vehicle model fully integrated into application
+- Section 99 Issue 16: Firestore integration for enhanced request lifecycle management
 """
 import threading
+import os
 from typing import Optional, Dict, Any, List
 from uuid import UUID
 from sqlalchemy.orm import Session
@@ -14,6 +25,9 @@ from loguru import logger
 from app.core.config import settings
 from app.models.user import User
 from app.models.device_token import DeviceToken
+from app.models.request import Request
+from app.models.vehicle import Vehicle
+from app.services.firebase_service import firebase_service
 
 
 class NotificationService:
@@ -26,8 +40,7 @@ class NotificationService:
     def _deliver_in_background(self, tokens: List[str], title: str, body: str, data: Dict[str, Any]):
         """Worker thread logic for non-blocking push dispatch."""
         try:
-            if self.provider == "firebase" and settings.FIREBASE_CREDENTIALS_PATH:
-                from app.services.firebase_service import firebase_service
+            if self.provider == "firebase":
                 # Ensure Firebase is initialized
                 if not firebase_service.is_initialized():
                     firebase_service.initialize()
@@ -95,7 +108,8 @@ class NotificationService:
         target_user: User,
         request_id: UUID,
         vehicle_plate: str,
-        message: Optional[str]
+        message: Optional[str],
+        is_emergency: bool = False
     ):
         """Alerts the blocking vehicle owner that someone needs them to move."""
         title = "🚗 Vehicle Move Request"
@@ -104,9 +118,47 @@ class NotificationService:
             "type": "OBSTRUCTION_REQUEST",
             "requestId": str(request_id),
             "vehicle": vehicle_plate,
-            "message": message or ""
+            "message": message or "",
+            "priority": "emergency" if is_emergency else "normal"
         }
         self.dispatch_notification(db=db, user_id=target_user.id, title=title, body=body, data=data)
+
+    def send_call_initiation(
+        self,
+        db: Session,
+        requester: User,
+        request_id: UUID,
+        target_user: User,
+        call_id: Optional[str] = None
+    ):
+        """Notifies requester that the vehicle owner has accepted and initiated an in-app VoIP call."""
+        title = "📞 In-App Call Started"
+        body = "Vehicle owner accepted your request. Connecting via in-app voice call."
+        data = {
+            "type": "CALL_INITIATED",
+            "requestId": str(request_id),
+            "caller": str(target_user.id),
+            "callId": call_id or str(uuid.uuid4()),
+            "target_user_id": str(target_user.id)
+        }
+        self.dispatch_notification(db=db, user_id=requester.id, title=title, body=body, data=data)
+
+    def send_call_terminated(
+        self,
+        db: Session,
+        requester: User,
+        call_id: str,
+        reason: str = "normal"
+    ):
+        """Notifies requester that the in-app VoIP call has ended."""
+        title = "📞 Call Ended"
+        body = f"Voice call ended: {reason.title()}."
+        data = {
+            "type": "CALL_TERMINATED",
+            "callId": call_id,
+            "reason": reason
+        }
+        self.dispatch_notification(db=db, user_id=requester.id, title=title, body=body, data=data)
 
     def send_response_alert(
         self,

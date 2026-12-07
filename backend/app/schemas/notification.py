@@ -10,6 +10,7 @@ class RegisterDeviceRequest(BaseModel):
     """Schema for registering a push notification device token."""
     token: str = Field(..., min_length=10, max_length=500, description="FCM / Expo / APNS token")
     deviceType: str = Field("ANDROID", description="ANDROID, IOS, WEB")
+    enabled: bool = Field(True, description="Whether the token should be active (used by toggle endpoint)")
 
 
 class RegisterDeviceResponse(BaseModel):

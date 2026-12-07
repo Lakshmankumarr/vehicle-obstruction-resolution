@@ -23,6 +23,7 @@ from app.utils.datetime import now_utc, format_ist, ensure_utc
 from app.utils.vehicle_validation import normalize_vehicle_number, mask_vehicle_number, validate_vehicle_format
 from app.services.rate_limit_service import rate_limit_service
 from app.services.notification_service import notification_service
+from app.services.firestore_service import firestore_service
 
 
 class RequestService:
@@ -149,6 +150,18 @@ class RequestService:
             message=req_record.message
         )
 
+        # 11. Sync to Firestore for real-time updates
+        firestore_service.sync_request({
+            "id": str(req_record.id),
+            "requesterId": str(req_record.requesterId),
+            "targetUserId": str(req_record.targetUserId),
+            "targetVehicle": norm_plate,
+            "status": req_record.status,
+            "message": req_record.message,
+            "createdAt": req_record.createdAt.isoformat() if req_record.createdAt else None,
+            "expiresAt": req_record.expiresAt.isoformat() if req_record.expiresAt else None,
+        })
+
         return {
             "success": True,
             "requestId": req_record.id,
@@ -206,6 +219,24 @@ class RequestService:
             )
 
         db.commit()
+
+        # Sync updated request to Firestore
+        firestore_service.sync_request({
+            "id": str(req.id),
+            "requesterId": str(req.requesterId),
+            "targetUserId": str(req.targetUserId),
+            "targetVehicle": req.targetVehicle,
+            "status": req.status,
+            "message": req.message,
+            "response": req.response,
+            "responseMessage": req.responseMessage,
+            "etaMinutes": req.etaMinutes,
+            "createdAt": req.createdAt.isoformat() if req.createdAt else None,
+            "expiresAt": req.expiresAt.isoformat() if req.expiresAt else None,
+            "respondedAt": req.respondedAt.isoformat() if req.respondedAt else None,
+            "resolvedAt": req.resolvedAt.isoformat() if req.resolvedAt else None,
+        })
+
         return {
             "success": True,
             "requestId": req.id,
@@ -227,6 +258,23 @@ class RequestService:
         req.resolvedAt = now
         db.commit()
 
+        # Sync updated request to Firestore
+        firestore_service.sync_request({
+            "id": str(req.id),
+            "requesterId": str(req.requesterId),
+            "targetUserId": str(req.targetUserId),
+            "targetVehicle": req.targetVehicle,
+            "status": req.status,
+            "message": req.message,
+            "response": req.response,
+            "responseMessage": req.responseMessage,
+            "etaMinutes": req.etaMinutes,
+            "createdAt": req.createdAt.isoformat() if req.createdAt else None,
+            "expiresAt": req.expiresAt.isoformat() if req.expiresAt else None,
+            "respondedAt": req.respondedAt.isoformat() if req.respondedAt else None,
+            "resolvedAt": req.resolvedAt.isoformat() if req.resolvedAt else None,
+        })
+
         return {
             "success": True,
             "requestId": req.id,
@@ -246,11 +294,166 @@ class RequestService:
         req.status = RequestStatus.CANCELLED.value
         db.commit()
 
+        # Sync updated request to Firestore
+        firestore_service.sync_request({
+            "id": str(req.id),
+            "requesterId": str(req.requesterId),
+            "targetUserId": str(req.targetUserId),
+            "targetVehicle": req.targetVehicle,
+            "status": req.status,
+            "message": req.message,
+            "response": req.response,
+            "responseMessage": req.responseMessage,
+            "etaMinutes": req.etaMinutes,
+            "createdAt": req.createdAt.isoformat() if req.createdAt else None,
+            "expiresAt": req.expiresAt.isoformat() if req.expiresAt else None,
+            "respondedAt": req.respondedAt.isoformat() if req.respondedAt else None,
+            "resolvedAt": req.resolvedAt.isoformat() if req.resolvedAt else None,
+        })
+
         return {
             "success": True,
             "requestId": req.id,
             "status": req.status,
             "message": "Request cancelled successfully."
+        }
+
+    def escalate_request(self, db: Session, user: User, request_id: UUID) -> Dict[str, Any]:
+        """Escalates a pending request after 10-minute timeout."""
+        req = db.query(Request).filter(Request.id == request_id).first()
+        if not req:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found.")
+
+        if req.requesterId != user.id and req.targetUserId != user.id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized.")
+
+        if req.status != RequestStatus.PENDING.value:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot escalate request with status '{req.status}'."
+            )
+
+        now = now_utc()
+        req.status = RequestStatus.ESCALATED.value
+        req.escalatedAt = now
+        db.commit()
+
+        # Sync to Firestore
+        firestore_service.sync_request({
+            "id": str(req.id),
+            "requesterId": str(req.requesterId),
+            "targetUserId": str(req.targetUserId),
+            "targetVehicle": req.targetVehicle,
+            "status": req.status,
+            "message": req.message,
+            "response": req.response,
+            "responseMessage": req.responseMessage,
+            "etaMinutes": req.etaMinutes,
+            "createdAt": req.createdAt.isoformat() if req.createdAt else None,
+            "expiresAt": req.expiresAt.isoformat() if req.expiresAt else None,
+            "respondedAt": req.respondedAt.isoformat() if req.respondedAt else None,
+            "resolvedAt": req.resolvedAt.isoformat() if req.resolvedAt else None,
+            "escalatedAt": req.escalatedAt.isoformat() if req.escalatedAt else None,
+        })
+
+        # Notify both parties
+        if req.targetUserId:
+            notification_service.dispatch_notification(
+                db=db,
+                user_id=req.targetUserId,
+                title="⚠️ Request Escalated",
+                body=f"Request for vehicle {mask_vehicle_number(req.targetVehicle)} has been escalated after 10 minutes without response.",
+                data={
+                    "type": "REQUEST_ESCALATED",
+                    "requestId": str(req.id),
+                },
+            )
+        if req.requesterId:
+            notification_service.dispatch_notification(
+                db=db,
+                user_id=req.requesterId,
+                title="⚠️ Your Request Escalated",
+                body=f"Your obstruction request for {mask_vehicle_number(req.targetVehicle)} has been escalated after 10 minutes.",
+                data={
+                    "type": "REQUEST_ESCALATED",
+                    "requestId": str(req.id),
+                },
+            )
+
+        db.commit()
+
+        return {
+            "success": True,
+            "requestId": req.id,
+            "status": req.status,
+            "message": "Request escalated successfully."
+        }
+
+    def update_request_eta(self, db: Session, user: User, request_id: UUID, eta_minutes: int) -> Dict[str, Any]:
+        """Updates the vehicle owner's ETA on the request."""
+        req = db.query(Request).filter(Request.id == request_id).first()
+        if not req:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found.")
+
+        if req.targetUserId != user.id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized.")
+
+        if req.status not in [RequestStatus.ACKNOWLEDGED.value, RequestStatus.ON_MY_WAY.value, RequestStatus.MOVING.value]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot update ETA for request with status '{req.status}'."
+            )
+
+        if eta_minutes < 0 or eta_minutes > 60:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="ETA must be between 0 and 60 minutes."
+            )
+
+        now = now_utc()
+        req.etaMinutes = eta_minutes
+        req.etaUpdatedAt = now
+        db.commit()
+
+        # Sync to Firestore
+        firestore_service.sync_request({
+            "id": str(req.id),
+            "requesterId": str(req.requesterId),
+            "targetUserId": str(req.targetUserId),
+            "targetVehicle": req.targetVehicle,
+            "status": req.status,
+            "message": req.message,
+            "response": req.response,
+            "responseMessage": req.responseMessage,
+            "etaMinutes": req.etaMinutes,
+            "createdAt": req.createdAt.isoformat() if req.createdAt else None,
+            "expiresAt": req.expiresAt.isoformat() if req.expiresAt else None,
+            "respondedAt": req.respondedAt.isoformat() if req.respondedAt else None,
+            "resolvedAt": req.resolvedAt.isoformat() if req.resolvedAt else None,
+            "etaUpdatedAt": req.etaUpdatedAt.isoformat() if req.etaUpdatedAt else None,
+        })
+
+        # Notify requester
+        if req.requesterId:
+            notification_service.dispatch_notification(
+                db=db,
+                user_id=req.requesterId,
+                title="📍 ETA Updated",
+                body=f"Vehicle owner updated ETA: {eta_minutes} minute(s)",
+                data={
+                    "type": "ETA_UPDATED",
+                    "requestId": str(req.id),
+                    "etaMinutes": eta_minutes,
+                },
+            )
+
+        db.commit()
+
+        return {
+            "success": True,
+            "requestId": req.id,
+            "status": req.status,
+            "message": "ETA updated successfully."
         }
 
     def get_request_detail(self, db: Session, user: User, request_id: UUID) -> Dict[str, Any]:

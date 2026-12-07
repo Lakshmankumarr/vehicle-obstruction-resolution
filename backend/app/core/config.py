@@ -39,8 +39,11 @@ class Settings(BaseSettings):
     REDIS_SOCKET_TIMEOUT: float = 2.0
     
     # Push Notifications
-    NOTIFICATION_PROVIDER: str = "mock"  # "mock", "console", "firebase"
-    FIREBASE_CREDENTIALS_PATH: Optional[str] = None
+    NOTIFICATION_PROVIDER: str = "firebase"  # "mock", "console", "firebase"
+    FIREBASE_CREDENTIALS_PATH: Optional[str] = "credentials/firebase_service_account.json"
+    # Optional: full service-account JSON (or base64 of it) for hosts like Render
+    # where writing a credentials file is awkward. Takes precedence over path.
+    FIREBASE_CREDENTIALS_JSON: Optional[str] = None
     
     # ALPR (Automatic License Plate Recognition)
     ALPR_PROVIDER: str = "mock"  # "mock", "plate_recognizer", "openalpr"
@@ -48,7 +51,21 @@ class Settings(BaseSettings):
     PLATE_RECOGNIZER_API_KEY: Optional[str] = None
     OPENALPR_SECRET_KEY: Optional[str] = None
     ALPR_CONFIDENCE_THRESHOLD: float = 70.0
-    
+
+    # Agora RTC (Voice Calling - Secured Mode)
+    AGORA_APP_ID: Optional[str] = None
+    AGORA_APP_CERTIFICATE: Optional[str] = None
+    AGORA_TOKEN_EXPIRY_SECONDS: int = 3600
+
+    # Email Configuration (for report notifications)
+    SMTP_HOST: Optional[str] = None
+    SMTP_PORT: int = 587
+    SMTP_USER: Optional[str] = None
+    SMTP_PASSWORD: Optional[str] = None
+    SMTP_FROM_EMAIL: Optional[str] = None
+    ADMIN_EMAIL: Optional[str] = "lakshman102999@gmail.com"
+    ADMIN_PANEL_URL: Optional[str] = None
+
     # Image Settings
     MAX_IMAGE_SIZE_MB: int = 10  # Section 99 Issue 31: Enforced during upload
     MAX_IMAGE_DIMENSION: int = 1920
