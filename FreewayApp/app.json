@@ -14,7 +14,103 @@
       },
       "package": "com.freewaycommunity.app",
       "permissions": [
-        "READ_MEDIA_IMAGES"
+        "READ_MEDIA_IMAGES",
+        "CAMERA",
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS",
+        "BLUETOOTH_CONNECT",
+        "VIBRATE",
+        "WAKE_LOCK",
+        "USE_FULL_SCREEN_INTENT",
+        "ACCESS_NOTIFICATION_POLICY",
+        "POST_NOTIFICATIONS",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
+    },
+    "updates": {
+      "enabled": false,
+      "checkAutomatically": "NEVER"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow FreeWay to access the camera to scan license plates.",
+          "photosPermission": "Allow FreeWay to access your photos to select a license plate image."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#e94560",
+          "sounds": [
+            "./assets/ringtone.wav"
+          ],
+          "channelId": "freeway_incoming_calls_v1"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#e94560",
+          "sounds": [
+            "./assets/ringtone.wav"
+          ],
+          "channelId": "freeway_incoming_calls_v1"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#e94560",
+          "sounds": [
+            "./assets/ringtone.wav"
+          ],
+          "channelId": "freeway_incoming_calls_v1"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow FreeWay to access the camera to scan license plates."
+        }
+      ],
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Allow FreeWay to use the microphone for voice calls."
+        }
+      ],
+      [
+        "@notifee/react-native",
+        {
+          "notificationChannels": [
+            {
+              "id": "freeway_incoming_calls_v1",
+              "name": "Incoming Voice Calls",
+              "importance": "high",
+              "sound": "ringtone.wav",
+              "vibrationPattern": [300, 800, 1000, 800],
+              "lightColor": "#3B82F6",
+              "enableVibrate": true,
+              "bypassDnd": true
+            },
+            {
+              "id": "freeway_emergency_alarm_v1",
+              "name": "Emergency Alerts",
+              "importance": "max",
+              "sound": "ringtone.wav",
+              "vibrationPattern": [0, 500, 200, 500, 200],
+              "lightColor": "#EF4444",
+              "bypassDnd": true,
+              "lockscreenVisibility": "public"
+            }
+          ]
+        }
       ]
     },
     "updates": {
