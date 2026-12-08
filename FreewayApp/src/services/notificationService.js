@@ -521,3 +521,4 @@ function handleNotificationNavigation(navigation, data) {
   filterAndNavigate();
 }
 
+
