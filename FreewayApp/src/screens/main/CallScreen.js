@@ -1,4 +1,4 @@
-/**
+﻿/**
  * FreeWay Community — VoiceCallScreen (Agora RTC Free Plan)
  * In-app VoIP voice calling with 10,000 free minutes/month (recurring, no expiration).
  * No PSTN phone numbers required - identity via anonymous ID + callId.
@@ -206,7 +206,7 @@ export default function VoiceCallScreen({ route, navigation }) {
         return false;
       }
 
-      await agoraEngine.registerEventHandler({
+      agoraEngine.registerEventHandler({
         onJoinChannelSuccess: () => {
           if (!isMounted.current) return;
           setCallActive(true);
@@ -214,7 +214,7 @@ export default function VoiceCallScreen({ route, navigation }) {
           // Start duration timer
           if (durationTimerRef.current) clearInterval(durationTimerRef.current);
           durationTimerRef.current = setInterval(() => {
-            if (isMounted.current && callActive) {
+            if (isMounted.current) {
               setCallDuration((prev) => prev + 1);
             }
           }, 1000);
@@ -281,6 +281,8 @@ export default function VoiceCallScreen({ route, navigation }) {
         // uid = 0 (integer) lets Agora auto-assign
         await agoraEngine.joinChannel(token, channelName, 0, {
           clientRoleType: ClientRoleType.ClientRoleBroadcaster,
+          publishMicrophoneTrack: true,
+          autoSubscribeAudio: true,
         });
       } catch (joinError) {
         console.error('Failed to join Agora channel:', joinError);
@@ -669,3 +671,4 @@ const styles = StyleSheet.create({
     textTransform: 'capitalize',
   },
 });
+
