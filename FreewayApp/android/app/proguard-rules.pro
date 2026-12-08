@@ -1,4 +1,4 @@
-# Add project specific ProGuard rules here.
+﻿# Add project specific ProGuard rules here.
 # By default, the flags in this file are appended to flags specified
 # in /usr/local/Cellar/android-sdk/24.3.3/tools/proguard/proguard-android.txt
 # You can edit the include path and order by changing the proguardFiles
@@ -40,3 +40,12 @@
 -keep class androidx.startup.** { *; }
 
 # Add any project specific keep options here:
+# React Native Firebase (CRITICAL: prevents R8 from stripping messaging & firestore JNI classes)
+-keep class io.invertase.firebase.** { *; }
+-dontwarn io.invertase.firebase.**
+
+# Agora RTC v4 full JNI & callback preservation
+-keep class io.agora.rtc2.** { *; }
+-keep class io.agora.base.** { *; }
+-dontwarn io.agora.rtc2.**
+-dontwarn io.agora.base.**
