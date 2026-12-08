@@ -1,4 +1,4 @@
-/**
+﻿/**
  * FreeWay Community API Client.
  * Connects React Native app to the FastAPI backend.
  *
@@ -76,7 +76,16 @@ class ApiClient {
         const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
-          const errorMsg = data.detail || data.message || `Request failed (${response.status})`;
+          let errorMsg = `Request failed (${response.status})`;
+          if (Array.isArray(data.detail)) {
+            errorMsg = data.detail.map(d => d?.msg || JSON.stringify(d)).join(', ');
+          } else if (typeof data.detail === 'string') {
+            errorMsg = data.detail;
+          } else if (data.detail && typeof data.detail === 'object') {
+            errorMsg = data.detail.msg || JSON.stringify(data.detail);
+          } else if (typeof data.message === 'string') {
+            errorMsg = data.message;
+          }
           const error = new Error(errorMsg);
           error.status = response.status;
           error.data = data;
@@ -154,7 +163,7 @@ class ApiClient {
     // Ensure snake_case response_type to match backend CallService.create_call_session()
     return this.request("/call/session", {
       method: "POST",
-      body: JSON.stringify({ requestId, response_type: responseType }),
+      body: JSON.stringify({ requestId, responseType: responseType || "ACKNOWLEDGED" }),
     });
   }
 
