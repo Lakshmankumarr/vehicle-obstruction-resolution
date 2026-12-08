@@ -1,4 +1,4 @@
-/**
+﻿/**
  * FreeWay Community — NewRequestScreen
  * Send an obstruction notification by plate number or ALPR camera scan.
  */
@@ -97,7 +97,7 @@ export default function NewRequestScreen({ navigation }) {
       Alert.alert(
         isEmergency ? '⚡ Emergency Sent!' : '✅ Notification Sent!',
         'The vehicle owner has been anonymously notified. You will be updated when they respond.',
-        [{ text: 'Track Status', onPress: () => navigation.replace('RequestDetail', { requestId: data.id || data.requestId, request: data }) }],
+        [{ text: 'Track Status', onPress: () => navigation.replace('RequestDetail', { requestId: data.id || data.requestId, isRequester: true, request: { ...data, isRequester: true } }) }],
       );
     } catch (err) {
       Alert.alert('Failed to Send', err.message || 'Could not send notification.');
@@ -329,3 +329,4 @@ const styles = StyleSheet.create({
   },
   privacyText: { fontSize: 12, color: colors.info, lineHeight: 18 },
 });
+

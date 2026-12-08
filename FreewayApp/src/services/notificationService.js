@@ -1,4 +1,4 @@
-/**
+﻿/**
  * FreeWay Community - Notification Service
  * Handles FCM token registration, background full-screen incoming call alerts (Notifee),
  * and push notification listeners using React Native Firebase.
@@ -277,6 +277,17 @@ export async function registerForPushNotificationsAsync(userId) {
   await ensureIncomingCallChannel();
   await ensureEmergencyAlarmChannel();
   await ensureObstructionRequestChannel();
+  if (Platform.OS === 'android') {
+    await notifee.createChannel({
+      id: 'freeway_notifications',
+      name: 'FreeWay Alerts',
+      importance: AndroidImportance.HIGH,
+      sound: 'default',
+      vibration: true,
+      vibrationPattern: [300, 600, 300, 600],
+      visibility: AndroidVisibility.PUBLIC,
+    });
+  }
 
   try {
     await notifee.requestPermission();

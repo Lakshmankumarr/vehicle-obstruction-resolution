@@ -1,5 +1,5 @@
-/**
- * FreeWay Community � RequestDetailScreen
+﻿/**
+ * FreeWay Community � RequestDetailScreen
  * Live view of a single request with action buttons for both parties.
  * Auto-refreshes every 4 seconds while the request is active.
  */
@@ -46,7 +46,7 @@ const formatErrorMessage = (err, fallback = 'Something went wrong.') => {
 };
 
 export default function RequestDetailScreen({ route, navigation }) {
-  const { requestId, request: initialRequest } = route.params;
+  const { requestId, request: initialRequest, isRequester: paramIsRequester } = route.params;
   const { user } = useAuth();
   const [request, setRequest] = useState(initialRequest);
   const [loading, setLoading] = useState(false);
@@ -120,7 +120,7 @@ export default function RequestDetailScreen({ route, navigation }) {
     }
   };
 
-  const isRequester = (user?.id === (request?.requesterId || request?.requester_id)) || Boolean(request?.isRequester);
+  const isRequester = Boolean(paramIsRequester) || (user?.id === (request?.requesterId || request?.requester_id)) || Boolean(request?.isRequester);
   const isBlocked = ACTIVE_STATUSES.includes(request?.status);
 
   // --- Actions ---
@@ -194,14 +194,14 @@ export default function RequestDetailScreen({ route, navigation }) {
     >
       {/* Back */}
       <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backWrap}>
-        <Text style={styles.back}>? Back</Text>
+        <Text style={styles.back}>← Back</Text>
       </TouchableOpacity>
 
       {/* Status Hero */}
       <Card style={[styles.heroCard, request.is_emergency && styles.heroEmergency]}>
         <View style={styles.heroTop}>
           <Text style={styles.heroEmoji}>
-            {request.is_emergency ? '?' : '??'}
+            {request.is_emergency ? '🚨' : '🚗'}
           </Text>
           <StatusBadge status={request.is_emergency ? 'EMERGENCY' : request.status} />
         </View>
@@ -434,4 +434,5 @@ const styles = StyleSheet.create({
   reportLink: { alignItems: 'center', paddingVertical: spacing.md },
   reportText: { color: colors.danger, fontSize: 13, fontWeight: '600' },
 });
+
 
