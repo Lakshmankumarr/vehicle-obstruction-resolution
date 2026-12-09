@@ -1,4 +1,4 @@
-﻿/**
+/**
  * FreeWay Community — VoiceCallScreen (Agora RTC Free Plan)
  * In-app VoIP voice calling with 10,000 free minutes/month (recurring, no expiration).
  * No PSTN phone numbers required - identity via anonymous ID + callId.
@@ -44,7 +44,7 @@ const formatDuration = (seconds) => {
 };
 
 export default function VoiceCallScreen({ route, navigation }) {
-  const { callId, callerId, calleeId, isCaller = false } = route.params || {};
+  const { callId, callerId, calleeId, isCaller = false, autoAccept = false } = route.params || {};
   const [callStatus, setCallStatus] = useState(CALL_STATUS_RINGING);
   const [isIncoming, setIsIncoming] = useState(!isCaller);
   const [loading, setLoading] = useState(false);
