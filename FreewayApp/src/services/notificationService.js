@@ -233,7 +233,7 @@ try {
     try {
       if (isEmergency) {
         await displayEmergencyNotification(data);
-      } else if ((data?.type === 'INCOMING_CALL' || data?.type === 'CALL_INCOMING') && data?.callId) { if (initial?.pressAction?.id === 'accept_call') data = { ...data, autoAccept: true };
+      } else if ((data?.type === 'INCOMING_CALL' || data?.type === 'CALL_INCOMING') && data?.callId) {
         await displayIncomingCallNotification(data);
       } else if (data?.type === 'OBSTRUCTION_REQUEST' && data?.requestId) {
         // Display heads-up notification for standard obstruction requests
