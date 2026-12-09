@@ -58,8 +58,8 @@ export async function ensureEmergencyAlarmChannel() {
     loopSound: true,
     visibility: AndroidVisibility.PUBLIC,
     audioAttributes: {
-      usage: AndroidAudioUsage.USAGE_ALARM,
-      contentType: AndroidAudioContentType.SONIFICATION,
+      usage: (AndroidAudioUsage?.USAGE_ALARM ?? 4),
+      contentType: (AndroidAudioContentType?.SONIFICATION ?? 4),
     },
   });
   return EMERGENCY_ALARM_CHANNEL_ID;
@@ -520,5 +520,6 @@ function handleNotificationNavigation(navigation, data) {
 
   filterAndNavigate();
 }
+
 
 
