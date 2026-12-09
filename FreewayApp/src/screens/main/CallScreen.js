@@ -233,7 +233,7 @@ export default function VoiceCallScreen({ route, navigation }) {
         onError: (err, msg) => {
           console.warn('Agora RTC error:', err, msg);
         },
-        onConnectionStateChanged: (state, reason) => {
+        onConnectionStateChanged: (_connection, state, reason) => {
           if (!isMounted.current) return;
           console.log('Agora connection state:', state, reason);
           const stateMap = {
@@ -671,5 +671,6 @@ const styles = StyleSheet.create({
     textTransform: 'capitalize',
   },
 });
+
 
 
