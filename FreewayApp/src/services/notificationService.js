@@ -6,7 +6,7 @@
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import { api } from '../api/client';
-import { Platform } from 'react-native';
+import { Platform, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import messaging from '@react-native-firebase/messaging';
 import notifee, {
@@ -216,9 +216,7 @@ export async function cancelIncomingCallNotification(callId) {
 export async function consumePendingIncomingCall() {
   try {
     const raw = await AsyncStorage.getItem(PENDING_CALL_KEY);
-    if (!raw) return null;
-    await AsyncStorage.removeItem(PENDING_CALL_KEY);
-    return JSON.parse(raw);
+    return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
@@ -253,7 +251,7 @@ try {
 try {
   notifee.onBackgroundEvent(async ({ type, detail }) => {
     const data = detail.notification?.data;
-    if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'accept_call' && data?.callId) { await AsyncStorage.setItem(PENDING_CALL_KEY, JSON.stringify({ ...data, autoAccept: true })); try { await notifee.cancelNotification('call_' + data.callId); } catch (_) {} } else if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'decline_call' && data?.callId) {
+    if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'accept_call' && data?.callId) { await AsyncStorage.removeItem(PENDING_CALL_KEY); try { await notifee.cancelNotification('call_' + data.callId); } catch (_) {} handleNotificationNavigation(navigation, { ...data, autoAccept: true }); return; await AsyncStorage.setItem(PENDING_CALL_KEY, JSON.stringify({ ...data, autoAccept: true })); try { await notifee.cancelNotification('call_' + data.callId); } catch (_) {} } else if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'decline_call' && data?.callId) {
       await cancelIncomingCallNotification(data.callId);
       try {
         await api.terminateCallSession(data.callId, 'declined');
@@ -368,6 +366,20 @@ export function setupTokenRefreshListener() {
 }
 
 export function setupNotificationListeners(navigation) {
+  const checkAndOpenPendingCall = async () => {
+    const pending = await consumePendingIncomingCall();
+    if (pending?.callId) {
+      await AsyncStorage.removeItem(PENDING_CALL_KEY);
+      cancelIncomingCallNotification(pending.callId);
+      handleNotificationNavigation(navigation, pending);
+    }
+  };
+
+  const appStateSub = AppState.addEventListener('change', nextState => {
+    if (nextState === 'active') {
+      checkAndOpenPendingCall();
+    }
+  });
   // Check if app was opened from a full-screen incoming call intent
   consumePendingIncomingCall().then(pending => {
     if (pending?.callId) {
@@ -432,6 +444,7 @@ export function setupNotificationListeners(navigation) {
   });
 
   return () => {
+    appStateSub?.remove?.();
     foregroundNotifeeUnsub?.();
     foregroundSubscription?.remove?.();
     responseSubscription?.remove?.();
