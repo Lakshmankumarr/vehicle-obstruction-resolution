@@ -128,7 +128,7 @@ export async function displayIncomingCallNotification(data) {
 
 export async function displayEmergencyNotification(data) {
   if (!data?.requestId) return;
-  const channelId = await ensureEmergencyAlarmChannel();
+  const channelId = await ensureEmergencyAlarmChannel(); try { require('react-native').NativeModules?.EmergencyAlarm?.playAlarm?.(20000); } catch (_) {}
 
   try {
     await notifee.displayNotification({
@@ -229,11 +229,11 @@ try {
   messaging().setBackgroundMessageHandler(async remoteMessage => {
     console.log('Firebase background message:', remoteMessage);
     const data = remoteMessage?.data;
-    const isEmergency = data?.isEmergency === 'true' || data?.priority === 'emergency';
+    const isEmergency = data?.isEmergency === 'true' || data?.isEmergency === true || data?.priority === 'emergency' || data?.type === 'EMERGENCY_ALERT';
     try {
       if (isEmergency) {
         await displayEmergencyNotification(data);
-      } else if (data?.type === 'INCOMING_CALL' && data?.callId) {
+      } else if ((data?.type === 'INCOMING_CALL' || data?.type === 'CALL_INCOMING') && data?.callId) { if (initial?.pressAction?.id === 'accept_call') data = { ...data, autoAccept: true };
         await displayIncomingCallNotification(data);
       } else if (data?.type === 'OBSTRUCTION_REQUEST' && data?.requestId) {
         // Display heads-up notification for standard obstruction requests
@@ -253,7 +253,7 @@ try {
 try {
   notifee.onBackgroundEvent(async ({ type, detail }) => {
     const data = detail.notification?.data;
-    if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'decline_call' && data?.callId) {
+    if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'accept_call' && data?.callId) { await AsyncStorage.setItem(PENDING_CALL_KEY, JSON.stringify({ ...data, autoAccept: true })); try { await notifee.cancelNotification('call_' + data.callId); } catch (_) {} } else if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'decline_call' && data?.callId) {
       await cancelIncomingCallNotification(data.callId);
       try {
         await api.terminateCallSession(data.callId, 'declined');
@@ -263,7 +263,7 @@ try {
     } else if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'acknowledge_emergency' && data?.requestId) {
       try {
         try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {}
-        await api.acknowledgeEmergency(data.requestId);
+        try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {} await api.acknowledgeEmergency(data.requestId);
       } catch (err) {
         console.warn('Background emergency acknowledge failed:', err);
       }
@@ -378,7 +378,7 @@ export function setupNotificationListeners(navigation) {
 
   notifee.getInitialNotification().then(initial => {
     const data = initial?.notification?.data;
-    if (data?.type === 'INCOMING_CALL' && data?.callId) {
+    if ((data?.type === 'INCOMING_CALL' || data?.type === 'CALL_INCOMING') && data?.callId) { if (initial?.pressAction?.id === 'accept_call') data = { ...data, autoAccept: true };
       cancelIncomingCallNotification(data.callId);
       handleNotificationNavigation(navigation, data);
     } else if (data?.type === 'EMERGENCY_ALERT' && data?.requestId) {
@@ -394,7 +394,7 @@ export function setupNotificationListeners(navigation) {
         api.terminateCallSession(data.callId, 'declined').catch(() => {});
       } else if (detail.pressAction?.id === 'acknowledge_emergency') {
         try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {}
-        api.acknowledgeEmergency(data.requestId).catch(() => {});
+        try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {} api.acknowledgeEmergency(data.requestId).catch(() => {});
       } else {
         const navData = detail.pressAction?.id === 'accept_call' ? { ...data, autoAccept: true } : data;
         handleNotificationNavigation(navigation, navData);
@@ -415,7 +415,7 @@ export function setupNotificationListeners(navigation) {
   const onMessageListener = messaging().onMessage(async remoteMessage => {
     console.log('Firebase foreground message:', remoteMessage);
     const data = remoteMessage?.data;
-    const isEmergency = data?.isEmergency === 'true' || data?.priority === 'emergency';
+    const isEmergency = data?.isEmergency === 'true' || data?.isEmergency === true || data?.priority === 'emergency' || data?.type === 'EMERGENCY_ALERT';
     try {
       if (isEmergency) {
         await displayEmergencyNotification(data);
@@ -439,7 +439,7 @@ export function setupNotificationListeners(navigation) {
   };
 }
 
-function handleNotificationNavigation(navigation, data) {
+async function handleNotificationNavigation(navOrRef, data) { let navigation = navOrRef?.current ?? navOrRef; for (let i = 0; i < 25 && (!navigation || (typeof navigation.isReady === 'function' && !navigation.isReady())); i++) { await new Promise(r => setTimeout(r, 120)); navigation = navOrRef?.current ?? navOrRef; }
   if (!data || !navigation) return;
 
   // Get current user ID from AsyncStorage to filter notifications
@@ -494,7 +494,7 @@ function handleNotificationNavigation(navigation, data) {
         });
       } else if (data.type === 'CALL_TERMINATED' && data.callId) {
         console.log('Call terminated:', data.reason);
-      } else if (data.type === 'EMERGENCY_ALERT' && data.requestId) {
+      } else if (data.type === 'EMERGENCY_ALERT' && data.requestId) { try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {}
         try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {}
         // Emergency alerts are broadcast to all nearby - allow navigation
         navigation.navigate('RequestDetail', { requestId: data.requestId });
@@ -517,7 +517,7 @@ function handleNotificationNavigation(navigation, data) {
           calleeId: data.calleeId || data.maskedCallee,
           isCaller: false,
         });
-      } else if (data.type === 'EMERGENCY_ALERT' && data.requestId) {
+      } else if (data.type === 'EMERGENCY_ALERT' && data.requestId) { try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {}
         try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {}
         navigation.navigate('RequestDetail', { requestId: data.requestId });
       }
