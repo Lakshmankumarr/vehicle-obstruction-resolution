@@ -34,7 +34,7 @@ function AppContent() {
 
   useEffect(() => {
     if (isAuthenticated && !isLoading) {
-      const cleanup = setupNotificationListeners(navigationRef.current);
+      const cleanup = setupNotificationListeners(navigationRef);
       return cleanup;
     }
   }, [isAuthenticated, isLoading]);

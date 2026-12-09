@@ -1,4 +1,4 @@
-﻿/**
+/**
  * FreeWay Community � RequestDetailScreen
  * Live view of a single request with action buttons for both parties.
  * Auto-refreshes every 4 seconds while the request is active.
@@ -199,32 +199,7 @@ export default function RequestDetailScreen({ route, navigation }) {
 
       {/* Status Hero */}
       <Card style={[styles.heroCard, request.is_emergency && styles.heroEmergency]}>
-        <View style={styles.heroTop}>
-          <Text style={styles.heroEmoji}>
-            {request.is_emergency ? '🚨' : '🚗'}
-          </Text>
-          <StatusBadge status={request.is_emergency ? 'EMERGENCY' : request.status} />
-        </View>
-        <Text style={styles.heroTitle}>
-          {isRequester ? 'Your Request' : 'Incoming Alert'}
-        </Text>
-
-        <View style={styles.plateRow}>
-          <View style={styles.plateBlock}>
-            <Text style={styles.plateLabel}>
-              {isRequester ? 'Blocking Vehicle' : 'Requester'}
-            </Text>
-            <PlateDisplay
-              plate={isRequester ? (request.maskedTargetVehicle || request.target_vehicle) : (request.requester_vehicle || request.maskedTargetVehicle || 'Vehicle')}
-              size="md"
-            />
-          </View>
-        </View>
-
-        {request.message && (
-          <View style={styles.msgBox}>
-            <Text style={styles.msgText}>"{request.message}"</Text>
-          </View>
+        <View style={styles.heroTop}><View style={styles.heroTitleRow}><Text style={styles.heroEmoji}>{request.is_emergency ? "🚨" : "🚗"}</Text><Text style={styles.heroTitle}>{isRequester ? "Your Request" : "Incoming Alert"}</Text></View><StatusBadge status={request.is_emergency ? "EMERGENCY" : request.status} /></View>
         )}
 
         <Text style={styles.timestamp}>
@@ -252,85 +227,18 @@ export default function RequestDetailScreen({ route, navigation }) {
           <Text style={styles.actionTitle}>Your Response</Text>
           <Text style={styles.actionSub}>You have received an obstruction request</Text>
 
-          {/* Quick Reply Chips */}
-          <View style={styles.quickReplyRow}>
-            <Button
-              title="Moving in 2 min"
-              onPress={() => {
-                setResponseMsg('Moving in 2 minutes');
-                setEtaMinutes('2');
-                handleRespond('MOVING');
-              }}
-              variant="secondary"
-              size="sm"
-              style={styles.quickReplyBtn}
-            />
-            <Button
-              title="On my way"
-              onPress={() => {
-                setResponseMsg('On my way');
-                setEtaMinutes('5');
-                handleRespond('ON_MY_WAY');
-              }}
-              variant="primary"
-              size="sm"
-              style={styles.quickReplyBtn}
-            />
-            <Button
-              title="Can't move"
-              onPress={() => {
-                setResponseMsg('Cannot move right now');
-                handleRespond('CANNOT_MOVE');
-              }}
-              variant="ghost"
-              size="sm"
-              style={styles.quickReplyBtn}
-            />
-          </View>
-
-          <TextInput
-            style={styles.responseInput}
-            value={responseMsg}
-            onChangeText={setResponseMsg}
-            placeholder="Optional message..."
-            placeholderTextColor={colors.textMuted}
-            multiline
-          />
-          <TextInput
-            style={[styles.responseInput, { marginTop: spacing.sm }]}
-            value={etaMinutes}
-            onChangeText={setEtaMinutes}
-            placeholder="ETA in minutes (optional)"
-            placeholderTextColor={colors.textMuted}
-            keyboardType="number-pad"
-          />
-
+          {/* Symmetrical 2x2 Quick Response Grid */}
           <View style={styles.buttonRow}>
-            <Button
-              title="Acknowledged"
-              onPress={() => handleRespond('ACKNOWLEDGED')}
-              variant="secondary"
-              loading={actionLoading}
-              style={styles.halfBtn}
-              fullWidth={false}
-            />
-            <Button
-              title="I'm Moving"
-              onPress={() => handleRespond('MOVING')}
-              variant="primary"
-              loading={actionLoading}
-              style={styles.halfBtn}
-              fullWidth={false}
-            />
+            <Button title="Acknowledged" onPress={() => handleRespond('ACKNOWLEDGED')} variant="secondary" loading={actionLoading} style={styles.halfBtn} fullWidth={false} />
+            <Button title="Moving in 2 min" onPress={() => { setResponseMsg('Moving in 2 minutes'); setEtaMinutes('2'); handleRespond('MOVING'); }} variant="secondary" loading={actionLoading} style={styles.halfBtn} fullWidth={false} />
           </View>
-
-          <Button
-            title="Cannot Move Right Now"
-            onPress={() => handleRespond('CANNOT_MOVE')}
-            variant="ghost"
-            loading={actionLoading}
-            style={{ marginTop: spacing.sm }}
-          />
+          <View style={[styles.buttonRow, { marginTop: spacing.sm, marginBottom: spacing.md }]}>
+            <Button title="On my way" onPress={() => { setResponseMsg('On my way'); setEtaMinutes('5'); handleRespond('ON_MY_WAY'); }} variant="primary" loading={actionLoading} style={styles.halfBtn} fullWidth={false} />
+            <Button title="I'm Moving" onPress={() => handleRespond('MOVING')} variant="primary" loading={actionLoading} style={styles.halfBtn} fullWidth={false} />
+          </View>
+          <TextInput style={styles.responseInput} value={responseMsg} onChangeText={setResponseMsg} placeholder="Optional message..." placeholderTextColor={colors.textMuted} multiline />
+          <TextInput style={[styles.responseInput, { marginTop: spacing.sm }]} value={etaMinutes} onChangeText={setEtaMinutes} placeholder="ETA in minutes (optional)" placeholderTextColor={colors.textMuted} keyboardType="number-pad" />
+          <Button title="Cannot Move Right Now" onPress={() => handleRespond('CANNOT_MOVE')} variant="secondary" loading={actionLoading} style={styles.cannotMoveBtn} />
         </Card>
       )}
 
@@ -397,8 +305,8 @@ const styles = StyleSheet.create({
   heroCard: { marginBottom: spacing.md },
   heroEmergency: { borderColor: colors.danger, borderWidth: 1.5 },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
-  heroEmoji: { fontSize: 32 },
-  heroTitle: { fontSize: 20, fontWeight: '800', color: colors.textPrimary, marginBottom: spacing.md },
+  heroTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }, heroEmoji: { fontSize: 24 },
+  heroTitle: { fontSize: 19, fontWeight: '800', color: colors.textPrimary },
   plateRow: { marginBottom: spacing.md },
   plateBlock: {},
   plateLabel: { fontSize: 11, color: colors.textMuted, fontWeight: '600', textTransform: 'uppercase', marginBottom: 6 },
@@ -426,7 +334,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   buttonRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.md, gap: spacing.sm },
-  halfBtn: { flex: 1 },
+  halfBtn: { flex: 1, minHeight: 46 }, cannotMoveBtn: { marginTop: spacing.md, borderColor: colors.danger, borderWidth: 1 },
 
   quickReplyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
   quickReplyBtn: { flex: 1, minWidth: 100 },
