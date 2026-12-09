@@ -21,7 +21,7 @@ import notifee, {
 const DEVICE_TOKEN_KEY = '@freeway:device_token';
 const PENDING_CALL_KEY = '@freeway:pending_incoming_call';
 const INCOMING_CALL_CHANNEL_ID = 'freeway_incoming_calls_v1';
-const EMERGENCY_ALARM_CHANNEL_ID = 'freeway_emergency_alarm_v1';
+const EMERGENCY_ALARM_CHANNEL_ID = 'freeway_emergency_alarm_v2';
 const OBSTRUCTION_REQUEST_CHANNEL_ID = 'freeway_requests_high_v1';
 
 Notifications.setNotificationHandler({
@@ -49,6 +49,7 @@ export async function ensureIncomingCallChannel() {
 
 export async function ensureEmergencyAlarmChannel() {
   if (Platform.OS !== 'android') return EMERGENCY_ALARM_CHANNEL_ID;
+  try { await notifee.deleteChannel('freeway_emergency_alarm_v1'); } catch (_) {}
   await notifee.createChannel({
     id: EMERGENCY_ALARM_CHANNEL_ID,
     name: 'Emergency Alarm',
@@ -261,6 +262,7 @@ try {
       }
     } else if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'acknowledge_emergency' && data?.requestId) {
       try {
+        try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {}
         await api.acknowledgeEmergency(data.requestId);
       } catch (err) {
         console.warn('Background emergency acknowledge failed:', err);
@@ -391,6 +393,7 @@ export function setupNotificationListeners(navigation) {
       if (detail.pressAction?.id === 'decline_call') {
         api.terminateCallSession(data.callId, 'declined').catch(() => {});
       } else if (detail.pressAction?.id === 'acknowledge_emergency') {
+        try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {}
         api.acknowledgeEmergency(data.requestId).catch(() => {});
       } else {
         const navData = detail.pressAction?.id === 'accept_call' ? { ...data, autoAccept: true } : data;
@@ -492,6 +495,7 @@ function handleNotificationNavigation(navigation, data) {
       } else if (data.type === 'CALL_TERMINATED' && data.callId) {
         console.log('Call terminated:', data.reason);
       } else if (data.type === 'EMERGENCY_ALERT' && data.requestId) {
+        try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {}
         // Emergency alerts are broadcast to all nearby - allow navigation
         navigation.navigate('RequestDetail', { requestId: data.requestId });
       }
@@ -514,6 +518,7 @@ function handleNotificationNavigation(navigation, data) {
           isCaller: false,
         });
       } else if (data.type === 'EMERGENCY_ALERT' && data.requestId) {
+        try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {}
         navigation.navigate('RequestDetail', { requestId: data.requestId });
       }
     }
