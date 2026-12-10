@@ -252,7 +252,7 @@ try {
 try {
   notifee.onBackgroundEvent(async ({ type, detail }) => {
     const data = detail.notification?.data;
-    if ((type === EventType.ACTION_PRESS || type === EventType.PRESS) && data?.callId && detail.pressAction?.id !== 'decline_call') { const autoAccept = detail.pressAction?.id === 'accept_call'; await AsyncStorage.setItem(PENDING_CALL_KEY, JSON.stringify({ ...data, autoAccept })); if (autoAccept) { try { await notifee.cancelNotification('call_' + data.callId); } catch (_) {} } } else if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'decline_call' && data?.callId) {
+    if ((type === EventType.ACTION_PRESS || type === EventType.PRESS) && data?.callId && detail.pressAction?.id !== 'decline_call') { const autoAccept = detail.pressAction?.id === 'accept_call'; await AsyncStorage.setItem(PENDING_CALL_KEY, JSON.stringify({ ...data, autoAccept })); if (autoAccept) { notifee.cancelNotification('call_' + data.callId).catch(() => {}); } } else if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'decline_call' && data?.callId) {
       await cancelIncomingCallNotification(data.callId);
       try {
         await api.terminateCallSession(data.callId, 'declined');
@@ -392,7 +392,7 @@ export function setupNotificationListeners(navigation) {
   notifee.getInitialNotification().then(initial => {
     let data = initial?.notification?.data;
     if ((data?.type === 'INCOMING_CALL' || data?.type === 'CALL_INCOMING') && data?.callId) { if (initial?.pressAction?.id === 'accept_call') data = { ...data, autoAccept: true };
-      try { await notifee.cancelNotification('call_' + data.callId); } catch (_) {}
+      notifee.cancelNotification('call_' + data.callId).catch(() => {});
       handleNotificationNavigation(navigation, data);
     } else if ((data?.type === 'EMERGENCY_ALERT' || data?.isEmergency === 'true' || data?.isEmergency === true || data?.priority === 'emergency') && data?.requestId) {
       handleNotificationNavigation(navigation, data);
