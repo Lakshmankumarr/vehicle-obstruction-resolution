@@ -389,17 +389,18 @@ export function setupNotificationListeners(navigation) {
   });
 
   notifee.getInitialNotification().then(initial => {
-    const data = initial?.notification?.data;
+    let data = initial?.notification?.data;
     if ((data?.type === 'INCOMING_CALL' || data?.type === 'CALL_INCOMING') && data?.callId) { if (initial?.pressAction?.id === 'accept_call') data = { ...data, autoAccept: true };
       cancelIncomingCallNotification(data.callId);
       handleNotificationNavigation(navigation, data);
-    } else if (data?.type === 'EMERGENCY_ALERT' && data?.requestId) {
+    } else if ((data?.type === 'EMERGENCY_ALERT' || data?.isEmergency === 'true' || data?.isEmergency === true || data?.priority === 'emergency') && data?.requestId) {
       handleNotificationNavigation(navigation, data);
     }
   });
 
   const foregroundNotifeeUnsub = notifee.onForegroundEvent(({ type, detail }) => {
     const data = detail.notification?.data;
+    if ((type === EventType.PRESS || type === EventType.ACTION_PRESS) && detail.pressAction?.id === 'acknowledge_emergency') { try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {} if (data?.requestId) api.acknowledgeEmergency(data.requestId).catch(() => {}); return; }
     if ((type === EventType.PRESS || type === EventType.ACTION_PRESS) && data?.callId) {
       cancelIncomingCallNotification(data.callId);
       if (detail.pressAction?.id === 'decline_call') {
@@ -440,7 +441,9 @@ export function setupNotificationListeners(navigation) {
     } catch (e) {
       console.warn('Foreground message handler error:', e);
     }
-    handleNotificationNavigation(navigation, data);
+    if ((data?.type === 'INCOMING_CALL' || data?.type === 'CALL_INCOMING') && data?.callId) {
+      await displayIncomingCallNotification(data);
+    }
   });
 
   return () => {
@@ -504,6 +507,7 @@ async function handleNotificationNavigation(navOrRef, data) { let navigation = n
           callerId: data.callerId || data.maskedCaller,
           calleeId: data.calleeId || data.maskedCallee,
           isCaller: false,
+          autoAccept: Boolean(data.autoAccept),
         });
       } else if (data.type === 'CALL_TERMINATED' && data.callId) {
         console.log('Call terminated:', data.reason);
@@ -529,6 +533,7 @@ async function handleNotificationNavigation(navOrRef, data) { let navigation = n
           callerId: data.callerId || data.maskedCaller,
           calleeId: data.calleeId || data.maskedCallee,
           isCaller: false,
+          autoAccept: Boolean(data.autoAccept),
         });
       } else if (data.type === 'EMERGENCY_ALERT' && data.requestId) { try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {}
         try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {}

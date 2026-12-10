@@ -229,7 +229,7 @@ export default function RequestDetailScreen({ route, navigation }) {
 
           {/* Symmetrical 2x2 Quick Response Grid */}
           <View style={styles.buttonRow}>
-            <Button title="Acknowledged" onPress={() => handleRespond('ACKNOWLEDGED')} variant="secondary" loading={actionLoading} style={styles.halfBtn} fullWidth={false} />
+            <Button title="Acknowledge" onPress={() => handleRespond('ACKNOWLEDGED')} variant="secondary" loading={actionLoading} style={styles.halfBtn} fullWidth={false} />
             <Button title="Moving in 2 min" onPress={() => { setResponseMsg('Moving in 2 minutes'); setEtaMinutes('2'); handleRespond('MOVING'); }} variant="secondary" loading={actionLoading} style={styles.halfBtn} fullWidth={false} />
           </View>
           <View style={[styles.buttonRow, { marginTop: spacing.sm, marginBottom: spacing.md }]}>
