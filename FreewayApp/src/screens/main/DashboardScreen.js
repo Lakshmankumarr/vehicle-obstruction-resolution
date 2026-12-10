@@ -1,3 +1,4 @@
+import { consumePendingIncomingCall, cancelIncomingCallNotification } from '../../services/notificationService';
 /**
  * FreeWay Community — DashboardScreen
  * Main home screen showing active requests, quick actions, and user info.
@@ -95,6 +96,24 @@ function RequestCard({ req, onPress }) {
 }
 
 export default function DashboardScreen({ navigation }) {
+  React.useEffect(() => {
+    let mounted = true;
+    (async () => {
+      const pending = await consumePendingIncomingCall();
+      if (mounted && pending?.callId && (pending.type === 'INCOMING_CALL' || pending.type === 'CALL_INCOMING')) {
+        await cancelIncomingCallNotification(pending.callId);
+        navigation.navigate('CallScreen', {
+          callId: pending.callId,
+          requestId: pending.requestId,
+          callerId: pending.callerId || pending.maskedCaller,
+          calleeId: pending.calleeId || pending.maskedCallee,
+          isCaller: false,
+          autoAccept: Boolean(pending.autoAccept),
+        });
+      }
+    })();
+    return () => { mounted = false; };
+  }, [navigation]);
   const { user } = useAuth();
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(false);

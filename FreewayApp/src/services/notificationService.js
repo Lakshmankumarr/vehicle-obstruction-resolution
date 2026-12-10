@@ -82,7 +82,8 @@ export async function ensureObstructionRequestChannel() {
 }
 
 export async function displayIncomingCallNotification(data) {
-  if (!data?.callId) return;
+  if (!data?.callId || (data?.type !== 'INCOMING_CALL' && data?.type !== 'CALL_INCOMING')) return;
+  try { const rawUser = await AsyncStorage.getItem('@freeway:user'); const uid = rawUser ? JSON.parse(rawUser).id : null; if (uid && (data.callerId === uid || data.caller === uid)) return; } catch (_) {}
   const channelId = await ensureIncomingCallChannel();
 
   // Persist pending call so cold-start / full-screen launch opens CallScreen immediately
@@ -390,8 +391,8 @@ export function setupNotificationListeners(navigation) {
 
   notifee.getInitialNotification().then(initial => {
     let data = initial?.notification?.data;
-    if (data?.callId) { if (initial?.pressAction?.id === 'accept_call') data = { ...data, autoAccept: true };
-      cancelIncomingCallNotification(data.callId);
+    if ((data?.type === 'INCOMING_CALL' || data?.type === 'CALL_INCOMING') && data?.callId) { if (initial?.pressAction?.id === 'accept_call') data = { ...data, autoAccept: true };
+      try { await notifee.cancelNotification('call_' + data.callId); } catch (_) {}
       handleNotificationNavigation(navigation, data);
     } else if ((data?.type === 'EMERGENCY_ALERT' || data?.isEmergency === 'true' || data?.isEmergency === true || data?.priority === 'emergency') && data?.requestId) {
       handleNotificationNavigation(navigation, data);
@@ -488,16 +489,15 @@ async function handleNotificationNavigation(navOrRef, data) { let navigation = n
         }
         navigation.navigate('RequestDetail', { requestId: data.requestId });
       } else if (
-        data.callId && data.type !== 'CALL_TERMINATED'
+        (data.type === 'INCOMING_CALL' || data.type === 'CALL_INCOMING') && data.callId
       ) {
-        // Check if current user is the caller - if so, DON'T navigate to receiver view
-        if (data.callerId && data.callerId === currentUserId) {
+        const maskedSelf = currentUserId ? ('FW-' + String(currentUserId).replace(/-/g, '').slice(0, 8).toUpperCase()) : null;
+        if (data.callerId && (data.callerId === currentUserId || (maskedSelf && data.callerId === maskedSelf))) {
           console.log('Ignoring INCOMING_CALL notification - current user is the caller');
           return;
         }
-        // Only navigate if we're the callee
-        if (data.calleeId && data.calleeId !== currentUserId) {
-          console.log('Ignoring INCOMING_CALL notification - not for current user');
+        if (data.calleeId && data.calleeId !== currentUserId && (!maskedSelf || data.calleeId !== maskedSelf)) {
+          console.log('Ignoring INCOMING_CALL notification - not for current user', { calleeId: data.calleeId, maskedSelf });
           return;
         }
         cancelIncomingCallNotification(data.callId);
@@ -523,7 +523,7 @@ async function handleNotificationNavigation(navOrRef, data) { let navigation = n
       } else if (data.type === 'REQUEST_RESPONSE' && data.requestId) {
         navigation.navigate('RequestDetail', { requestId: data.requestId });
       } else if (
-        data.callId && data.type !== 'CALL_TERMINATED'
+        (data.type === 'INCOMING_CALL' || data.type === 'CALL_INCOMING') && data.callId
       ) {
         cancelIncomingCallNotification(data.callId);
         navigation.navigate('CallScreen', {
