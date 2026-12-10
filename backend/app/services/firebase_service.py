@@ -1,4 +1,4 @@
-﻿"""
+"""
 Firebase Cloud Messaging service
 Validates: Requirements 10.1, 16.1, 16.2, 16.3
 """
@@ -88,7 +88,7 @@ class FirebaseService:
         try:
             str_data = {str(k): str(v) for k, v in (data or {}).items() if v is not None}
             msg_type = str_data.get("type", "")
-            is_call_event = msg_type in ("INCOMING_CALL", "CALL_TERMINATED")
+            is_call_event = msg_type in ("INCOMING_CALL", "CALL_TERMINATED", "EMERGENCY_ALERT") or str_data.get("priority") == "emergency" or str_data.get("isEmergency") == "true"
             if is_call_event:
                 str_data.setdefault("title", title)
                 str_data.setdefault("body", body)

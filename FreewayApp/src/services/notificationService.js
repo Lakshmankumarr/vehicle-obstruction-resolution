@@ -231,7 +231,7 @@ try {
     try {
       if (isEmergency) {
         await displayEmergencyNotification(data);
-      } else if ((data?.type === 'INCOMING_CALL' || data?.type === 'CALL_INCOMING') && data?.callId) {
+      } else if (data?.callId) {
         await displayIncomingCallNotification(data);
       } else if (data?.type === 'OBSTRUCTION_REQUEST' && data?.requestId) {
         // Display heads-up notification for standard obstruction requests
@@ -251,7 +251,7 @@ try {
 try {
   notifee.onBackgroundEvent(async ({ type, detail }) => {
     const data = detail.notification?.data;
-    if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'accept_call' && data?.callId) { await AsyncStorage.removeItem(PENDING_CALL_KEY); try { await notifee.cancelNotification('call_' + data.callId); } catch (_) {} handleNotificationNavigation(navigation, { ...data, autoAccept: true }); return; await AsyncStorage.setItem(PENDING_CALL_KEY, JSON.stringify({ ...data, autoAccept: true })); try { await notifee.cancelNotification('call_' + data.callId); } catch (_) {} } else if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'decline_call' && data?.callId) {
+    if ((type === EventType.ACTION_PRESS || type === EventType.PRESS) && data?.callId && detail.pressAction?.id !== 'decline_call') { const autoAccept = detail.pressAction?.id === 'accept_call'; await AsyncStorage.setItem(PENDING_CALL_KEY, JSON.stringify({ ...data, autoAccept })); if (autoAccept) { try { await notifee.cancelNotification('call_' + data.callId); } catch (_) {} } } else if (type === EventType.ACTION_PRESS && detail.pressAction?.id === 'decline_call' && data?.callId) {
       await cancelIncomingCallNotification(data.callId);
       try {
         await api.terminateCallSession(data.callId, 'declined');
@@ -390,7 +390,7 @@ export function setupNotificationListeners(navigation) {
 
   notifee.getInitialNotification().then(initial => {
     let data = initial?.notification?.data;
-    if ((data?.type === 'INCOMING_CALL' || data?.type === 'CALL_INCOMING') && data?.callId) { if (initial?.pressAction?.id === 'accept_call') data = { ...data, autoAccept: true };
+    if (data?.callId) { if (initial?.pressAction?.id === 'accept_call') data = { ...data, autoAccept: true };
       cancelIncomingCallNotification(data.callId);
       handleNotificationNavigation(navigation, data);
     } else if ((data?.type === 'EMERGENCY_ALERT' || data?.isEmergency === 'true' || data?.isEmergency === true || data?.priority === 'emergency') && data?.requestId) {
@@ -441,7 +441,7 @@ export function setupNotificationListeners(navigation) {
     } catch (e) {
       console.warn('Foreground message handler error:', e);
     }
-    if ((data?.type === 'INCOMING_CALL' || data?.type === 'CALL_INCOMING') && data?.callId) {
+    if (data?.callId) {
       await displayIncomingCallNotification(data);
     }
   });
@@ -488,8 +488,7 @@ async function handleNotificationNavigation(navOrRef, data) { let navigation = n
         }
         navigation.navigate('RequestDetail', { requestId: data.requestId });
       } else if (
-        (data.type === 'INCOMING_CALL' || data.type === 'CALL_INCOMING') &&
-        data.callId
+        data.callId && data.type !== 'CALL_TERMINATED'
       ) {
         // Check if current user is the caller - if so, DON'T navigate to receiver view
         if (data.callerId && data.callerId === currentUserId) {
@@ -524,8 +523,7 @@ async function handleNotificationNavigation(navOrRef, data) { let navigation = n
       } else if (data.type === 'REQUEST_RESPONSE' && data.requestId) {
         navigation.navigate('RequestDetail', { requestId: data.requestId });
       } else if (
-        (data.type === 'INCOMING_CALL' || data.type === 'CALL_INCOMING') &&
-        data.callId
+        data.callId && data.type !== 'CALL_TERMINATED'
       ) {
         cancelIncomingCallNotification(data.callId);
         navigation.navigate('CallScreen', {
