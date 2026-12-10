@@ -57,6 +57,7 @@ export default function VoiceCallScreen({ route, navigation }) {
   const statusUnsubscribe = useRef(null);
   const isMounted = useRef(true);
   const endedRef = useRef(false);
+  const autoAcceptTriggeredRef = useRef(false);
   const durationTimerRef = useRef(null);
   const engineInitialized = useRef(false);
   const fadeAnim = useRef(new Animated.Value(0)).current;
