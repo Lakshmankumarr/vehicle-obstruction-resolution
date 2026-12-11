@@ -129,7 +129,8 @@ export async function displayIncomingCallNotification(data) {
 
 export async function displayEmergencyNotification(data) {
   if (!data?.requestId) return;
-  const channelId = await ensureEmergencyAlarmChannel(); try { require('react-native').NativeModules?.EmergencyAlarm?.playAlarm?.(20000); } catch (_) {}
+  try { const mod = require('react-native').NativeModules?.EmergencyAlarm; console.log('Triggering EmergencyAlarm native module:', Boolean(mod)); mod?.playAlarm?.(30000); } catch (err) { console.warn('EmergencyAlarm.playAlarm error:', err); }
+  const channelId = await ensureEmergencyAlarmChannel();
 
   try {
     await notifee.displayNotification({
@@ -401,7 +402,7 @@ export function setupNotificationListeners(navigation) {
 
   const foregroundNotifeeUnsub = notifee.onForegroundEvent(({ type, detail }) => {
     const data = detail.notification?.data;
-    if ((type === EventType.PRESS || type === EventType.ACTION_PRESS) && detail.pressAction?.id === 'acknowledge_emergency') { try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {} if (data?.requestId) api.acknowledgeEmergency(data.requestId).catch(() => {}); return; }
+    if ((type === EventType.PRESS || type === EventType.ACTION_PRESS) && (detail.pressAction?.id === 'acknowledge_emergency' || data?.type === 'EMERGENCY_ALERT' || data?.isEmergency === 'true' || data?.isEmergency === true || data?.priority === 'emergency')) { try { require('react-native').NativeModules?.EmergencyAlarm?.stopAlarm?.(); } catch (_) {} if (detail.pressAction?.id === 'acknowledge_emergency' && data?.requestId) { api.acknowledgeEmergency(data.requestId).catch(() => {}); } else if (data?.requestId) { handleNotificationNavigation(navigation, data); } return; }
     if ((type === EventType.PRESS || type === EventType.ACTION_PRESS) && data?.callId) {
       cancelIncomingCallNotification(data.callId);
       if (detail.pressAction?.id === 'decline_call') {
