@@ -294,13 +294,7 @@ export default function ProfileScreen({ navigation }) {
       const uid = root?.user_profile?.id || root?.export_metadata?.user_id || 'Verified';
       setImportModalVisible(false);
       setImportJsonText('');
-      Alert.alert(
-        'Backup Data Verified',
-        'Account ID: ' + uid + '
-Vehicles: ' + vCount + '
-Sent Requests: ' + sentCount + '
-Received Requests: ' + recvCount
-      );
+      Alert.alert('Backup Data Verified', ['Account ID: ' + uid, 'Vehicles: ' + vCount, 'Sent Requests: ' + sentCount, 'Received Requests: ' + recvCount].join(String.fromCharCode(10)));
     } catch (e) {
       Alert.alert('Invalid JSON Backup', 'Please paste valid JSON exported from "Export My Data".');
     }
