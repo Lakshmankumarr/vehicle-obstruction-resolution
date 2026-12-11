@@ -62,6 +62,10 @@ export default function ProfileScreen({ navigation }) {
   const [phoneModalVisible, setPhoneModalVisible] = useState(false);
   const [passwordModalVisible, setPasswordModalVisible] = useState(false);
   const [infoModal, setInfoModal] = useState(null); // { title, body }
+  const [appealModalVisible, setAppealModalVisible] = useState(false);
+  const [appealReason, setAppealReason] = useState('');
+  const [importModalVisible, setImportModalVisible] = useState(false);
+  const [importJsonText, setImportJsonText] = useState('');
 
   // Form state
   const [phoneInput, setPhoneInput] = useState('');
@@ -235,7 +239,7 @@ export default function ProfileScreen({ navigation }) {
 
   const buildAppealMessage = () => {
     const uid = user?.id || user?.userId || 'N/A';
-    const score = profile?.reputationScore ?? user?.reputationScore ?? 'N/A';
+    const score = user?.reputationScore ?? 'N/A';
     const reason = appealReason.trim() || 'Requesting admin review to restore my reputation score.';
     return [
       'Hello FreeWay Admin,',
@@ -580,7 +584,7 @@ export default function ProfileScreen({ navigation }) {
               maxLength={13}
             />
             <View style={styles.modalBtnRow}>
-              <Button title="Cancel" onPress={() => setPhoneModalVisible(false)} variant="ghost" size="md" style={styles.modalBtnHalf} />
+              <Button title="Cancel" onPress={() => setPhoneModalVisible(false)} variant="secondary" size="md" style={styles.modalBtnHalf} />
               <Button title={saving ? 'Saving...' : 'Save'} onPress={handleSavePhone} variant="primary" size="md" loading={saving} style={styles.modalBtnHalf} />
             </View>
           </View>
@@ -617,7 +621,7 @@ export default function ProfileScreen({ navigation }) {
               secureTextEntry
             />
             <View style={styles.modalBtnRow}>
-              <Button title="Cancel" onPress={() => setPasswordModalVisible(false)} variant="ghost" size="md" style={styles.modalBtnHalf} />
+              <Button title="Cancel" onPress={() => setPasswordModalVisible(false)} variant="secondary" size="md" style={styles.modalBtnHalf} />
               <Button title={saving ? 'Saving...' : 'Change'} onPress={handleChangePassword} variant="primary" size="md" loading={saving} style={styles.modalBtnHalf} />
             </View>
           </View>
@@ -638,7 +642,7 @@ export default function ProfileScreen({ navigation }) {
             <View style={{ marginBottom: 10 }}>
               <Text style={styles.modalBody}>Admin Support: lakshman102999@gmail.com</Text>
               <Text style={styles.modalBody}>User ID: {user?.id || user?.userId || 'N/A'}</Text>
-              <Text style={styles.modalBody}>Current Score: {profile?.reputationScore ?? user?.reputationScore ?? 'N/A'}</Text>
+              <Text style={styles.modalBody}>Current Score: {user?.reputationScore ?? 'N/A'}</Text>
             </View>
             <TextInput
               style={{
@@ -672,7 +676,7 @@ export default function ProfileScreen({ navigation }) {
             <Button
               title="Close"
               onPress={() => setAppealModalVisible(false)}
-              variant="ghost"
+              variant="secondary"
             />
           </View>
         </View>
@@ -717,7 +721,7 @@ export default function ProfileScreen({ navigation }) {
             <Button
               title="Cancel"
               onPress={() => setImportModalVisible(false)}
-              variant="ghost"
+              variant="secondary"
             />
           </View>
         </View>
