@@ -7,7 +7,7 @@
  */
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Switch,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Linking, Switch,
   Modal, TextInput, Share, ActivityIndicator, Platform,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -226,6 +226,29 @@ export default function ProfileScreen({ navigation }) {
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleHelpRestoreReputation = async () => {
+    const uid = user?.id || user?.userId || 'N/A';
+    const score = profile?.reputationScore ?? user?.reputationScore ?? 'N/A';
+    const subject = encodeURIComponent('FreeWay Community - Help & Restore Reputation Score');
+    const body = encodeURIComponent(
+      Hello FreeWay Admin,\n\nI would like to request help and a review to restore my Reputation Score.\n\n +
+      • User ID: \n +
+      • Current Reputation Score: \n +
+      • Reason / Details:\n[Please describe why your score dropped or the issue you faced]\n\nThank you.
+    );
+    const mailUrl = mailto:lakshman102999@gmail.com?subject=&body=;
+    try {
+      const supported = await Linking.canOpenURL(mailUrl);
+      if (supported) {
+        await Linking.openURL(mailUrl);
+      } else {
+        Alert.alert('Contact Admin', 'Please email lakshman102999@gmail.com with your User ID (' + uid + ') to request a reputation score review.');
+      }
+    } catch (_) {
+      Alert.alert('Contact Admin', 'Please email lakshman102999@gmail.com with your User ID (' + uid + ') to request a reputation score review.');
     }
   };
 
@@ -462,10 +485,10 @@ export default function ProfileScreen({ navigation }) {
         />
         <View style={styles.divider} />
         <SettingRow
-          icon="🚩"
-          title="Report Abuse"
-          subtitle="Report platform misuse or harassment"
-          onPress={() => navigation.navigate('ReportUser', { targetUserId: null })}
+          icon="🆘"
+          title="Help & Restore Reputation"
+          subtitle="Request reputation score review from admin"
+          onPress={handleHelpRestoreReputation}
           style={styles.cardRow}
         />
       </Card>

@@ -331,11 +331,13 @@ export default function RequestDetailScreen({ route, navigation }) {
 
       {/* Safety Actions: Available to BOTH Receiver & Requester */}
       <View style={{ marginTop: spacing.sm, gap: spacing.xs }}>
-        <TouchableOpacity style={styles.reportLink} onPress={handleToggleMute24h}>
-          <Text style={[styles.reportText, { color: isMuted24h ? colors.success : colors.warning }]}>
-            {isMuted24h ? '🔔 Unmute Sender (Currently Muted 24h)' : '🔇 Mute Sender for 24 Hours'}
-          </Text>
-        </TouchableOpacity>
+        {!isRequester && (
+          <TouchableOpacity style={styles.reportLink} onPress={handleToggleMute24h}>
+            <Text style={[styles.reportText, { color: isMuted24h ? colors.success : colors.warning }]}>
+              {isMuted24h ? '🔔 Unmute Sender (Currently Muted 24h)' : '🔇 Mute Sender for 24 Hours'}
+            </Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity style={styles.reportLink} onPress={handleReport}>
           <Text style={styles.reportText}>🚩 Report Abuse / Spammer</Text>
         </TouchableOpacity>
