@@ -1,3 +1,20 @@
+async function isSenderMuted24h(data) {
+  try {
+    const senderId = data?.requesterId || data?.callerId || data?.senderId;
+    if (!senderId) return false;
+    const AsyncStorage = require('@react-native-async-storage/async-storage').default;
+    const raw = await AsyncStorage.getItem('@freeway_muted_senders');
+    if (!raw) return false;
+    const map = JSON.parse(raw);
+    const expiry = map[String(senderId)];
+    if (expiry && expiry > Date.now()) return true;
+    if (expiry) {
+      delete map[String(senderId)];
+      await AsyncStorage.setItem('@freeway_muted_senders', JSON.stringify(map));
+    }
+  } catch (_) {}
+  return false;
+}
 /**
  * FreeWay Community - Notification Service
  * Handles FCM token registration, background full-screen incoming call alerts (Notifee),
@@ -229,6 +246,7 @@ try {
   messaging().setBackgroundMessageHandler(async remoteMessage => {
     console.log('Firebase background message:', remoteMessage);
     const data = remoteMessage?.data;
+    if (await isSenderMuted24h(data)) { console.log('Suppressed notification from 24h-muted sender'); return; }
     const isEmergency = data?.isEmergency === 'true' || data?.isEmergency === true || data?.priority === 'emergency' || data?.type === 'EMERGENCY_ALERT';
     try {
       if (isEmergency) {
@@ -430,6 +448,7 @@ export function setupNotificationListeners(navigation) {
   const onMessageListener = messaging().onMessage(async remoteMessage => {
     console.log('Firebase foreground message:', remoteMessage);
     const data = remoteMessage?.data;
+    if (await isSenderMuted24h(data)) { console.log('Suppressed notification from 24h-muted sender'); return; }
     const isEmergency = data?.isEmergency === 'true' || data?.isEmergency === true || data?.priority === 'emergency' || data?.type === 'EMERGENCY_ALERT';
     try {
       if (isEmergency) {
