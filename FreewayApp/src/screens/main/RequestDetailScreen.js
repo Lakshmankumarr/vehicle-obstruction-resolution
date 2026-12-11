@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 /**
  * FreeWay Community � RequestDetailScreen
  * Live view of a single request with action buttons for both parties.
@@ -169,11 +170,51 @@ export default function RequestDetailScreen({ route, navigation }) {
     ]);
   };
 
-  const handleReport = () => {
-    const reqTarget = request.targetUserId || request.target_user_id || null;
-    const reqSender = request.requesterId || request.requester_id || null;
+  const [isMuted24h, setIsMuted24h] = React.useState(false);
+
+  const getOtherParticipantId = () => {
+    const reqTarget = request?.targetUserId || request?.target_user_id || null;
+    const reqSender = request?.requesterId || request?.requester_id || null;
     const myId = user?.id || user?.userId || null;
-    const otherUserId = (myId && reqTarget && String(myId) === String(reqTarget)) ? reqSender : reqTarget;
+    return (myId && reqTarget && String(myId) === String(reqTarget)) ? reqSender : reqTarget;
+  };
+
+  React.useEffect(() => {
+    const otherId = getOtherParticipantId();
+    if (!otherId) return;
+    AsyncStorage.getItem('@freeway_muted_senders').then((raw) => {
+      const map = raw ? JSON.parse(raw) : {};
+      setIsMuted24h(Boolean(map[String(otherId)] && map[String(otherId)] > Date.now()));
+    }).catch(() => {});
+  }, [request, user]);
+
+  const handleToggleMute24h = async () => {
+    const otherId = getOtherParticipantId();
+    if (!otherId) {
+      Alert.alert('Unavailable', 'Sender ID is not attached to this request.');
+      return;
+    }
+    try {
+      const raw = await AsyncStorage.getItem('@freeway_muted_senders');
+      const map = raw ? JSON.parse(raw) : {};
+      if (isMuted24h) {
+        delete map[String(otherId)];
+        await AsyncStorage.setItem('@freeway_muted_senders', JSON.stringify(map));
+        setIsMuted24h(false);
+        Alert.alert('Unmuted', 'Notifications and calls from this user are re-enabled.');
+      } else {
+        map[String(otherId)] = Date.now() + 24 * 60 * 60 * 1000;
+        await AsyncStorage.setItem('@freeway_muted_senders', JSON.stringify(map));
+        setIsMuted24h(true);
+        Alert.alert('Muted for 24 Hours', 'Incoming alerts and calls from this sender are muted on this device for 24 hours.');
+      }
+    } catch (e) {
+      Alert.alert('Error', 'Could not update mute setting.');
+    }
+  };
+
+  const handleReport = () => {
+    const otherUserId = getOtherParticipantId();
     navigation.navigate('ReportUser', { targetUserId: otherUserId, requestId });
   };
 
@@ -288,12 +329,17 @@ export default function RequestDetailScreen({ route, navigation }) {
         </Card>
       )}
 
-      {/* Report */}
-      {isRequester && (
-        <TouchableOpacity style={styles.reportLink} onPress={handleReport}>
-          <Text style={styles.reportText}>Report Abuse / Misconduct</Text>
+      {/* Safety Actions: Available to BOTH Receiver & Requester */}
+      <View style={{ marginTop: spacing.sm, gap: spacing.xs }}>
+        <TouchableOpacity style={styles.reportLink} onPress={handleToggleMute24h}>
+          <Text style={[styles.reportText, { color: isMuted24h ? colors.success : colors.warning }]}>
+            {isMuted24h ? '🔔 Unmute Sender (Currently Muted 24h)' : '🔇 Mute Sender for 24 Hours'}
+          </Text>
         </TouchableOpacity>
-      )}
+        <TouchableOpacity style={styles.reportLink} onPress={handleReport}>
+          <Text style={styles.reportText}>🚩 Report Abuse / Spammer</Text>
+        </TouchableOpacity>
+      </View>
     </ScrollView>
   );
 }

@@ -44,7 +44,7 @@ const formatDuration = (seconds) => {
 };
 
 export default function VoiceCallScreen({ route, navigation }) {
-  const { callId, callerId, calleeId, isCaller = false, autoAccept = false } = route.params || {};
+  const { callId, callerId, calleeId, requestId = null, isCaller = false, autoAccept = false } = route.params || {};
   const [callStatus, setCallStatus] = useState(CALL_STATUS_RINGING);
   const [isIncoming, setIsIncoming] = useState(!isCaller);
   const [loading, setLoading] = useState(false);
@@ -339,6 +339,18 @@ export default function VoiceCallScreen({ route, navigation }) {
     }
   }, [callId, joinChannel]);
 
+  // Report spammer directly from incoming call and hang up
+  const handleReportAndDecline = useCallback(async () => {
+    stopRinging();
+    try {
+      await handleCallEnded('declined', true);
+    } catch (_) {}
+    navigation.navigate('ReportUser', {
+      targetUserId: callerId || null,
+      requestId: requestId || null,
+    });
+  }, [stopRinging, handleCallEnded, navigation, callerId, requestId]);
+
   // Callee declines incoming call
   const handleDeclineCall = useCallback(async () => {
     stopRinging();
@@ -541,7 +553,14 @@ export default function VoiceCallScreen({ route, navigation }) {
                 variant="danger"
                 size="lg"
                 style={styles.actionBtn}
-              />
+              />              <TouchableOpacity
+                onPress={handleReportAndDecline}
+                style={{ alignItems: 'center', paddingVertical: 10, marginTop: 4 }}
+              >
+                <Text style={{ color: colors.danger, fontSize: 13, fontWeight: '700' }}>
+                  🚩 Report Spammer & End Call
+                </Text>
+              </TouchableOpacity>
             </>
           )}
 
