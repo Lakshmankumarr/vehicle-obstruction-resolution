@@ -1,4 +1,4 @@
-﻿/**
+/**
  * FreeWay Community API Client.
  * Connects React Native app to the FastAPI backend.
  *
@@ -20,7 +20,7 @@ export const LOCAL_HOST = "http://127.0.0.1:8000";
 
 // Default to LOCAL_HOST for USB debugging (adb reverse maps device localhost to PC localhost)
 // For Wi-Fi testing, set EXPO_PUBLIC_API_URL to your PC's LAN IP
-const DEFAULT_HOST = process.env.EXPO_PUBLIC_API_URL || LOCAL_HOST;
+const RAW_HOST = (process.env.EXPO_PUBLIC_API_URL || LOCAL_HOST).replace(/\/+$/, "").replace(/\/api\/v1$/, "");`nconst DEFAULT_HOST = RAW_HOST;
 export const API_BASE_URL = `${DEFAULT_HOST}/api/v1`;
 
 class ApiClient {
