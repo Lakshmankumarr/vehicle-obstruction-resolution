@@ -212,22 +212,16 @@ export default function ProfileScreen({ navigation }) {
     ]);
   };
 
-  // --- GDPR Export: fetch and share full JSON payload ---
+  // --- GDPR Export: fetch and share compact un-truncated JSON payload ---
   const handleExportData = async () => {
     setSaving(true);
     try {
       const res = await api.exportUserData();
       const payload = res?.data ?? res;
-      const json = JSON.stringify(payload, null, 2);
-      const exportedAt = payload?.export_metadata?.exported_at || new Date().toISOString();
+      const compactJson = JSON.stringify(payload);
       await Share.share({
         title: 'FreeWay Data Export (GDPR Art. 15)',
-        message: [
-          'FreeWay Community — Data Export (GDPR Art. 15)',
-          'Exported: ' + exportedAt,
-          '',
-          json,
-        ].join(String.fromCharCode(10)),
+        message: compactJson,
       });
     } catch (err) {
       if (err?.message !== 'User did not share') {
@@ -295,7 +289,28 @@ export default function ProfileScreen({ navigation }) {
 
   const handleImportData = () => {
     try {
-      const parsed = JSON.parse(importJsonText.trim());
+      let raw = importJsonText.trim();
+      const firstBrace = raw.indexOf('{');
+      if (firstBrace > 0) raw = raw.slice(firstBrace);
+
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (_) {
+        // Recover cleanly even if an older share sheet clipped the trailing brackets
+        const lastObjEnd = raw.lastIndexOf('}');
+        if (lastObjEnd > 0) {
+          let candidate = raw.slice(0, lastObjEnd + 1);
+          const openBrackets = (candidate.match(/\[/g) || []).length - (candidate.match(/\]/g) || []).length;
+          const openBraces = (candidate.match(/\{/g) || []).length - (candidate.match(/\}/g) || []).length;
+          if (openBrackets > 0) candidate += ']'.repeat(openBrackets);
+          if (openBraces > 0) candidate += '}'.repeat(openBraces);
+          parsed = JSON.parse(candidate);
+        } else {
+          throw new Error('No JSON object found');
+        }
+      }
+
       const root = parsed?.data || parsed;
       const vCount = Array.isArray(root?.vehicles) ? root.vehicles.length : 0;
       const sentCount = Array.isArray(root?.sent_requests) ? root.sent_requests.length : 0;
@@ -303,7 +318,15 @@ export default function ProfileScreen({ navigation }) {
       const uid = root?.user_profile?.id || root?.export_metadata?.user_id || 'Verified';
       setImportModalVisible(false);
       setImportJsonText('');
-      Alert.alert('Backup Data Verified', ['Account ID: ' + uid, 'Vehicles: ' + vCount, 'Sent Requests: ' + sentCount, 'Received Requests: ' + recvCount].join(String.fromCharCode(10)));
+      Alert.alert(
+        'Backup Data Verified',
+        [
+          'Account ID: ' + uid,
+          'Vehicles: ' + vCount,
+          'Sent Requests: ' + sentCount,
+          'Received Requests: ' + recvCount,
+        ].join(String.fromCharCode(10))
+      );
     } catch (e) {
       Alert.alert('Invalid JSON Backup', 'Please paste valid JSON exported from "Export My Data".');
     }
