@@ -146,7 +146,13 @@ export async function displayIncomingCallNotification(data) {
 
 export async function displayEmergencyNotification(data) {
   if (!data?.requestId) return;
-  try { const mod = require('react-native').NativeModules?.EmergencyAlarm; console.log('Triggering EmergencyAlarm native module:', Boolean(mod)); mod?.playAlarm?.(30000); } catch (err) { console.warn('EmergencyAlarm.playAlarm error:', err); }
+  try {
+    const mod = require('react-native').NativeModules?.EmergencyAlarm;
+    console.log('Triggering EmergencyAlarm native module (2.5s):', Boolean(mod));
+    mod?.playAlarm?.(2500);
+  } catch (err) {
+    console.warn('EmergencyAlarm.playAlarm error:', err);
+  }
   const channelId = await ensureEmergencyAlarmChannel();
 
   try {
@@ -161,16 +167,12 @@ export async function displayEmergencyNotification(data) {
         category: AndroidCategory.ALARM,
         visibility: AndroidVisibility.PUBLIC,
         sound: 'ringtone',
-        loopSound: true,
-        ongoing: true,
-        autoCancel: false,
+        loopSound: false,
+        ongoing: false,
+        autoCancel: true,
         vibrationPattern: [0, 500, 200, 500],
         pressAction: {
           id: 'default',
-          launchActivity: 'default',
-        },
-        fullScreenAction: {
-          id: 'emergency_alert',
           launchActivity: 'default',
         },
         actions: [

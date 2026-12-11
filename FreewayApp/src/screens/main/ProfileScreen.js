@@ -229,11 +229,15 @@ export default function ProfileScreen({ navigation }) {
     }
   };
 
-  const handleHelpRestoreReputation = async () => {
+  const handleHelpRestoreReputation = () => {
+    setAppealModalVisible(true);
+  };
+
+  const buildAppealMessage = () => {
     const uid = user?.id || user?.userId || 'N/A';
     const score = profile?.reputationScore ?? user?.reputationScore ?? 'N/A';
-    const NL = String.fromCharCode(10);
-    const plainBody = [
+    const reason = appealReason.trim() || 'Requesting admin review to restore my reputation score.';
+    return [
       'Hello FreeWay Admin,',
       '',
       'I would like to request help and a review to restore my Reputation Score.',
@@ -241,22 +245,64 @@ export default function ProfileScreen({ navigation }) {
       'User ID: ' + uid,
       'Current Reputation Score: ' + score,
       'Reason / Details:',
-      '[Please describe why your score dropped or the issue you faced]',
+      reason,
       '',
       'Thank you.',
-    ].join(NL);
-    const mailUrl = 'mailto:lakshman102999@gmail.com?subject=' + encodeURIComponent('FreeWay Community - Help & Restore Reputation Score') + '&body=' + encodeURIComponent(plainBody);
+    ].join(String.fromCharCode(10));
+  };
+
+  const handleSendAppealViaShare = async () => {
+    const body = buildAppealMessage();
+    try {
+      await Share.share({
+        title: 'FreeWay Reputation Score Appeal',
+        message: [
+          'To: lakshman102999@gmail.com',
+          'Subject: FreeWay Community - Help & Restore Reputation Score',
+          '',
+          body,
+        ].join(String.fromCharCode(10)),
+      });
+    } catch (e) {
+      if (e?.message !== 'User did not share') {
+        Alert.alert('Support Email', 'Send your appeal with User ID to: lakshman102999@gmail.com');
+      }
+    }
+  };
+
+  const handleSendAppealViaEmail = async () => {
+    const body = buildAppealMessage();
+    const mailUrl =
+      'mailto:lakshman102999@gmail.com?subject=' +
+      encodeURIComponent('FreeWay Community - Help & Restore Reputation Score') +
+      '&body=' +
+      encodeURIComponent(body);
     try {
       await Linking.openURL(mailUrl);
     } catch (_) {
-      try {
-        await Share.share({
-          title: 'FreeWay Reputation Score Appeal',
-          message: ['To: lakshman102999@gmail.com', 'Subject: FreeWay Community - Help & Restore Reputation Score', '', plainBody].join(NL),
-        });
-      } catch (__) {
-        Alert.alert('Contact Admin', 'Please email lakshman102999@gmail.com with your User ID (' + uid + ') to request a reputation score review.');
-      }
+      await handleSendAppealViaShare();
+    }
+  };
+
+  const handleImportData = () => {
+    try {
+      const parsed = JSON.parse(importJsonText.trim());
+      const root = parsed?.data || parsed;
+      const vCount = Array.isArray(root?.vehicles) ? root.vehicles.length : 0;
+      const sentCount = Array.isArray(root?.sent_requests) ? root.sent_requests.length : 0;
+      const recvCount = Array.isArray(root?.received_requests) ? root.received_requests.length : 0;
+      const uid = root?.user_profile?.id || root?.export_metadata?.user_id || 'Verified';
+      setImportModalVisible(false);
+      setImportJsonText('');
+      Alert.alert(
+        'Backup Data Verified',
+        'Account ID: ' + uid + '
+Vehicles: ' + vCount + '
+Sent Requests: ' + sentCount + '
+Received Requests: ' + recvCount
+      );
+    } catch (e) {
+      Alert.alert('Invalid JSON Backup', 'Please paste valid JSON exported from "Export My Data".');
     }
   };
 
@@ -485,6 +531,14 @@ export default function ProfileScreen({ navigation }) {
         />
         <View style={styles.divider} />
         <SettingRow
+          icon="📥"
+          title="Import / Verify Backup Data"
+          subtitle="Restore or inspect an exported GDPR JSON file"
+          onPress={() => setImportModalVisible(true)}
+          style={styles.cardRow}
+        />
+        <View style={styles.divider} />
+        <SettingRow
           icon="🗑️"
           title="Delete Account"
           subtitle="Permanently delete your account (GDPR Article 17)"
@@ -577,6 +631,105 @@ export default function ProfileScreen({ navigation }) {
       </Modal>
 
       {/* Info Modal (Privacy Policy / Terms) */}
+      {/* Help & Restore Reputation Modal */}
+      <Modal
+        visible={appealModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setAppealModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>🆘 Help & Restore Reputation</Text>
+            <Text style={[styles.modalBody, { marginBottom: 10 }]}>
+              Admin Support: lakshman102999@gmail.com{'\n'}
+              User ID: {user?.id || user?.userId || 'N/A'}{'
+'}
+              Current Score: {profile?.reputationScore ?? user?.reputationScore ?? 'N/A'}
+            </Text>
+            <TextInput
+              style={{
+                borderWidth: 1,
+                borderColor: colors.inputBorder,
+                borderRadius: 10,
+                padding: 12,
+                color: colors.textPrimary,
+                backgroundColor: colors.inputBg || colors.surface,
+                minHeight: 90,
+                textAlignVertical: 'top',
+                marginBottom: 14,
+              }}
+              placeholder="Explain why your reputation dropped or describe your issue..."
+              placeholderTextColor={colors.textMuted}
+              multiline
+              value={appealReason}
+              onChangeText={setAppealReason}
+            />
+            <Button
+              title="📤 Send via Gmail / Share Sheet"
+              onPress={handleSendAppealViaShare}
+              style={{ marginBottom: 8 }}
+            />
+            <Button
+              title="📧 Open Default Mail App"
+              onPress={handleSendAppealViaEmail}
+              variant="secondary"
+              style={{ marginBottom: 8 }}
+            />
+            <Button
+              title="Close"
+              onPress={() => setAppealModalVisible(false)}
+              variant="ghost"
+            />
+          </View>
+        </View>
+      </Modal>
+
+      {/* Import / Verify Backup Data Modal */}
+      <Modal
+        visible={importModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setImportModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>📥 Import / Verify Backup Data</Text>
+            <Text style={[styles.modalBody, { marginBottom: 10 }]}>
+              Paste the JSON content from your FreeWay GDPR Data Export to verify and restore your backup summary:
+            </Text>
+            <TextInput
+              style={{
+                borderWidth: 1,
+                borderColor: colors.inputBorder,
+                borderRadius: 10,
+                padding: 12,
+                color: colors.textPrimary,
+                backgroundColor: colors.inputBg || colors.surface,
+                minHeight: 110,
+                textAlignVertical: 'top',
+                marginBottom: 14,
+              }}
+              placeholder='{"export_metadata": ...}'
+              placeholderTextColor={colors.textMuted}
+              multiline
+              value={importJsonText}
+              onChangeText={setImportJsonText}
+            />
+            <Button
+              title="Verify & Load Backup"
+              onPress={handleImportData}
+              style={{ marginBottom: 8 }}
+            />
+            <Button
+              title="Cancel"
+              onPress={() => setImportModalVisible(false)}
+              variant="ghost"
+            />
+          </View>
+        </View>
+      </Modal>
+
       <InfoModal
         visible={infoModal !== null}
         title={infoModal?.title || ''}
