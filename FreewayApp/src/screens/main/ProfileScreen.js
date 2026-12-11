@@ -232,23 +232,28 @@ export default function ProfileScreen({ navigation }) {
   const handleHelpRestoreReputation = async () => {
     const uid = user?.id || user?.userId || 'N/A';
     const score = profile?.reputationScore ?? user?.reputationScore ?? 'N/A';
-    const subject = encodeURIComponent('FreeWay Community - Help & Restore Reputation Score');
-    const body = encodeURIComponent(
-      'Hello FreeWay Admin,\n\nI would like to request help and a review to restore my Reputation Score.\n\n' +
-      'User ID: ' + uid + '\n' +
-      'Current Reputation Score: ' + score + '\n' +
-      'Reason / Details:\n[Please describe why your score dropped or the issue you faced]\n\nThank you.'
-    );
-    const mailUrl = 'mailto:lakshman102999@gmail.com?subject=' + subject + '&body=' + body;
+    const plainBody = 'Hello FreeWay Admin,
+
+I would like to request help and a review to restore my Reputation Score.
+
+User ID: ' + uid + '
+Current Reputation Score: ' + score + '
+Reason / Details:
+[Please describe why your score dropped or the issue you faced]
+
+Thank you.';
+    const mailUrl = 'mailto:lakshman102999@gmail.com?subject=' + encodeURIComponent('FreeWay Community - Help & Restore Reputation Score') + '&body=' + encodeURIComponent(plainBody);
     try {
-      const supported = await Linking.canOpenURL(mailUrl);
-      if (supported) {
-        await Linking.openURL(mailUrl);
-      } else {
+      await Linking.openURL(mailUrl);
+    } catch (_) {
+      try {
+        await Share.share({ title: 'FreeWay Reputation Score Appeal', message: 'To: lakshman102999@gmail.com
+Subject: FreeWay Community - Help & Restore Reputation Score
+
+' + plainBody });
+      } catch (__) {
         Alert.alert('Contact Admin', 'Please email lakshman102999@gmail.com with your User ID (' + uid + ') to request a reputation score review.');
       }
-    } catch (_) {
-      Alert.alert('Contact Admin', 'Please email lakshman102999@gmail.com with your User ID (' + uid + ') to request a reputation score review.');
     }
   };
 
