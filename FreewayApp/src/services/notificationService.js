@@ -65,22 +65,21 @@ export async function ensureIncomingCallChannel() {
 }
 
 export async function ensureEmergencyAlarmChannel() {
-  if (Platform.OS !== 'android') return EMERGENCY_ALARM_CHANNEL_ID;
+  if (Platform.OS !== 'android') return 'freeway_emergency_alarm_v3';
   try { await notifee.deleteChannel('freeway_emergency_alarm_v1'); } catch (_) {}
+  try { await notifee.deleteChannel('freeway_emergency_alarm_v2'); } catch (_) {}
   await notifee.createChannel({
-    id: EMERGENCY_ALARM_CHANNEL_ID,
-    name: 'Emergency Alarm',
+    id: 'freeway_emergency_alarm_v3',
+    name: 'Emergency Alerts',
     importance: AndroidImportance.HIGH,
     bypassDnd: true,
     sound: 'ringtone',
-    loopSound: true,
+    loopSound: false,
+    vibration: true,
+    vibrationPattern: [300, 800, 1000, 800],
     visibility: AndroidVisibility.PUBLIC,
-    audioAttributes: {
-      usage: (AndroidAudioUsage?.USAGE_ALARM ?? 4),
-      contentType: (AndroidAudioContentType?.SONIFICATION ?? 4),
-    },
   });
-  return EMERGENCY_ALARM_CHANNEL_ID;
+  return 'freeway_emergency_alarm_v3';
 }
 
 export async function ensureObstructionRequestChannel() {
@@ -164,13 +163,15 @@ export async function displayEmergencyNotification(data) {
       android: {
         channelId,
         importance: AndroidImportance.HIGH,
-        category: AndroidCategory.ALARM,
+        category: AndroidCategory.TRANSPORT,
         visibility: AndroidVisibility.PUBLIC,
         sound: 'ringtone',
         loopSound: false,
         ongoing: false,
         autoCancel: true,
-        vibrationPattern: [0, 500, 200, 500],
+        vibrationPattern: [300, 800, 1000, 800],
+        headsUp: true,
+        timeoutAfter: 0,
         pressAction: {
           id: 'default',
           launchActivity: 'default',
