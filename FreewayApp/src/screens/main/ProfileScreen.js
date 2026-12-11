@@ -356,10 +356,11 @@ export default function ProfileScreen({ navigation }) {
         </View>
         <View style={styles.statDivider} />
         <View style={styles.statBox}>
-          <Text style={[styles.statNum, { color: repScore !== null && repScore >= 4 ? colors.success : colors.warning }]}>
+          <Text style={[styles.statNum, { color: repScore >= 70 ? colors.success : colors.danger }]}>
             {repScore !== null ? Number(repScore).toFixed(1) : '—'}
           </Text>
           <Text style={styles.statLabel}>Rep Score</Text>
+          <Text style={{ fontSize: 10, color: colors.textSecondary, marginTop: 2 }}>{repTier}</Text>
         </View>
       </View>
 
