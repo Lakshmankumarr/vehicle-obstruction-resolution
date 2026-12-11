@@ -170,7 +170,7 @@ export default function RequestDetailScreen({ route, navigation }) {
   };
 
   const handleReport = () =>
-    navigation.navigate('ReportUser', { targetUserId: (request.targetUserId || request.target_user_id), requestId });
+    const reqTarget = request.targetUserId || request.target_user_id || null; const reqSender = request.requesterId || request.requester_id || null; const myId = user?.id || user?.userId || null; const otherUserId = (myId && reqTarget && String(myId) === String(reqTarget)) ? reqSender : reqTarget; navigation.navigate('ReportUser', { targetUserId: otherUserId, requestId });
 
   if (!request) {
     return (

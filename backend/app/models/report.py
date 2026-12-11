@@ -49,7 +49,7 @@ class Report(Base):
 
     # Participants
     reporterId = Column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    targetUserId = Column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    targetUserId = Column(GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     requestId = Column(GUID(), ForeignKey("requests.id", ondelete="SET NULL"), nullable=True, index=True)
 
     # Report details
