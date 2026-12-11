@@ -28,7 +28,7 @@ class EmergencyAlarmModule(private val reactContext: ReactApplicationContext) :
   @ReactMethod
   fun playAlarm(durationMs: Int) {
     Log.i("EmergencyAlarm", "JS called playAlarm(durationMs=$durationMs)")
-    Companion.play(reactContext.applicationContext, if (durationMs > 0) durationMs.toLong() else 30000L)
+    Companion.play(reactContext.applicationContext, if (durationMs > 0) durationMs.toLong().coerceAtMost(3000L) else 2500L)
   }
 
   @ReactMethod
@@ -47,7 +47,7 @@ class EmergencyAlarmModule(private val reactContext: ReactApplicationContext) :
     private val stopRunnable = Runnable { stop() }
 
     @Synchronized
-    fun play(context: Context, durationMs: Long = 30000L) {
+    fun play(context: Context, durationMs: Long = 2500L) {
       stop()
       val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
       try {
