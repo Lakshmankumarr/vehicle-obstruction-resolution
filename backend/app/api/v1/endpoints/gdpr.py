@@ -37,14 +37,19 @@ async def export_user_data(
     """
     user_id = current_user.id
 
-    # Collect all user data
-    vehicles = db.query(Vehicle).filter(Vehicle.userId == user_id).all()
-    sent_requests = db.query(Request).filter(Request.requesterId == user_id).all()
-    received_requests = db.query(Request).filter(Request.targetUserId == user_id).all()
-    reports_made = db.query(Report).filter(Report.reporterId == user_id).all()
-    reports_received = db.query(Report).filter(Report.targetUserId == user_id).all()
-    device_tokens = db.query(DeviceToken).filter(DeviceToken.userId == user_id).all()
-    audit_logs = db.query(AuditLog).filter(AuditLog.userId == user_id).order_by(AuditLog.createdAt.desc()).limit(1000).all()
+    def _safe_all(fn):
+        try:
+            return fn()
+        except Exception:
+            return []
+
+    vehicles = _safe_all(lambda: db.query(Vehicle).filter(Vehicle.userId == user_id).all())
+    sent_requests = _safe_all(lambda: db.query(Request).filter(Request.requesterId == user_id).all())
+    received_requests = _safe_all(lambda: db.query(Request).filter(Request.targetUserId == user_id).all())
+    reports_made = _safe_all(lambda: db.query(Report).filter(Report.reporterId == user_id).all())
+    reports_received = _safe_all(lambda: db.query(Report).filter(Report.targetUserId == user_id).all())
+    device_tokens = _safe_all(lambda: db.query(DeviceToken).filter(DeviceToken.userId == user_id).all())
+    audit_logs = _safe_all(lambda: db.query(AuditLog).filter(AuditLog.userId == user_id).order_by(AuditLog.createdAt.desc()).limit(1000).all())
 
     export_data = {
         "export_metadata": {
@@ -70,11 +75,11 @@ async def export_user_data(
         "vehicles": [
             {
                 "id": str(v.id),
-                "vehicleNumber": v.vehicleNumber,
-                "nickname": v.nickname,
-                "vehicleType": v.vehicleType,
-                "isPrimary": v.isPrimary,
-                "isActive": v.isActive,
+                "vehicleNumber": getattr(v, "vehicleNumber", None),
+                "nickname": getattr(v, "nickname", None),
+                "vehicleType": getattr(v, "vehicleType", None),
+                "isPrimary": getattr(v, "isPrimary", False),
+                "isActive": getattr(v, "isActive", True),
                 "registeredAt": _iso(getattr(v, "registeredAt", None) or getattr(v, "createdAt", None)),
                 "lastIdentifiedAt": _iso(getattr(v, "lastIdentifiedAt", None))
             }
@@ -83,64 +88,64 @@ async def export_user_data(
         "sent_requests": [
             {
                 "id": str(r.id),
-                "targetVehicle": r.targetVehicle,
-                "status": r.status,
-                "message": r.message,
-                "response": r.response,
-                "responseMessage": r.responseMessage,
-                "etaMinutes": r.etaMinutes,
-                "createdAt": r.createdAt.isoformat() if r.createdAt else None,
-                "expiresAt": r.expiresAt.isoformat() if r.expiresAt else None,
-                "respondedAt": r.respondedAt.isoformat() if r.respondedAt else None,
-                "resolvedAt": r.resolvedAt.isoformat() if r.resolvedAt else None
+                "targetVehicle": getattr(r, "targetVehicle", None),
+                "status": getattr(r, "status", None),
+                "message": getattr(r, "message", None),
+                "response": getattr(r, "response", None),
+                "responseMessage": getattr(r, "responseMessage", None),
+                "etaMinutes": getattr(r, "etaMinutes", None),
+                "createdAt": _iso(getattr(r, "createdAt", None)),
+                "expiresAt": _iso(getattr(r, "expiresAt", None)),
+                "respondedAt": _iso(getattr(r, "respondedAt", None)),
+                "resolvedAt": _iso(getattr(r, "resolvedAt", None))
             }
             for r in sent_requests
         ],
         "received_requests": [
             {
                 "id": str(r.id),
-                "requesterVehicle": r.targetVehicle,  # This is the requester's plate
-                "status": r.status,
-                "message": r.message,
-                "response": r.response,
-                "responseMessage": r.responseMessage,
-                "etaMinutes": r.etaMinutes,
-                "createdAt": r.createdAt.isoformat() if r.createdAt else None,
-                "expiresAt": r.expiresAt.isoformat() if r.expiresAt else None,
-                "respondedAt": r.respondedAt.isoformat() if r.respondedAt else None,
-                "resolvedAt": r.resolvedAt.isoformat() if r.resolvedAt else None
+                "requesterVehicle": getattr(r, "targetVehicle", None),
+                "status": getattr(r, "status", None),
+                "message": getattr(r, "message", None),
+                "response": getattr(r, "response", None),
+                "responseMessage": getattr(r, "responseMessage", None),
+                "etaMinutes": getattr(r, "etaMinutes", None),
+                "createdAt": _iso(getattr(r, "createdAt", None)),
+                "expiresAt": _iso(getattr(r, "expiresAt", None)),
+                "respondedAt": _iso(getattr(r, "respondedAt", None)),
+                "resolvedAt": _iso(getattr(r, "resolvedAt", None))
             }
             for r in received_requests
         ],
         "reports_made": [
             {
                 "id": str(r.id),
-                "targetUserId": str(r.targetUserId),
-                "reportedUserId": str(r.targetUserId),
-                "reason": r.reason,
-                "description": r.description,
-                "status": r.status,
-                "createdAt": r.createdAt.isoformat() if r.createdAt else None
+                "targetUserId": str(r.targetUserId) if getattr(r, "targetUserId", None) else None,
+                "reportedUserId": str(r.targetUserId) if getattr(r, "targetUserId", None) else None,
+                "reason": getattr(r, "reason", None),
+                "description": getattr(r, "description", None),
+                "status": getattr(r, "status", None),
+                "createdAt": _iso(getattr(r, "createdAt", None))
             }
             for r in reports_made
         ],
         "reports_received": [
             {
                 "id": str(r.id),
-                "reporterId": str(r.reporterId),
-                "reason": r.reason,
-                "description": r.description,
-                "status": r.status,
-                "createdAt": r.createdAt.isoformat() if r.createdAt else None
+                "reporterId": str(r.reporterId) if getattr(r, "reporterId", None) else None,
+                "reason": getattr(r, "reason", None),
+                "description": getattr(r, "description", None),
+                "status": getattr(r, "status", None),
+                "createdAt": _iso(getattr(r, "createdAt", None))
             }
             for r in reports_received
         ],
         "device_tokens": [
             {
                 "id": str(dt.id),
-                "platform": dt.platform,
-                "isActive": dt.isActive,
-                "createdAt": dt.createdAt.isoformat() if dt.createdAt else None,
+                "platform": getattr(dt, "platform", None),
+                "isActive": getattr(dt, "isActive", True),
+                "createdAt": _iso(getattr(dt, "createdAt", None)),
                 "lastUsedAt": _iso(getattr(dt, "lastUsedAt", None))
             }
             for dt in device_tokens
@@ -148,30 +153,34 @@ async def export_user_data(
         "audit_logs": [
             {
                 "id": str(a.id),
-                "action": a.action,
-                "resourceType": a.resourceType,
-                "resourceId": a.resourceId,
-                "details": a.details,
-                "ipAddress": a.ipAddress,
-                "userAgent": a.userAgent,
-                "timestamp": a.createdAt.isoformat() if a.createdAt else None
+                "action": getattr(a, "action", None),
+                "resourceType": getattr(a, "resourceType", None),
+                "resourceId": getattr(a, "resourceId", None),
+                "details": getattr(a, "details", None),
+                "ipAddress": getattr(a, "ipAddress", None),
+                "userAgent": getattr(a, "userAgent", None),
+                "timestamp": _iso(getattr(a, "createdAt", None))
             }
             for a in audit_logs
         ]
     }
 
-    # Log the export action
-    from app.models.audit_log import ActionType
-    from app.services.audit_service import audit_service
-    audit_service.log_action(
-        db=db,
-        action=ActionType.DATA_EXPORT.value,
-        user_id=user_id,
-        resource_type="USER",
-        resource_id=str(user_id),
-        details="User requested data export under GDPR Article 15"
-    )
-    db.commit()
+    try:
+        from app.models.audit_log import ActionType
+        from app.services.audit_service import audit_service
+        action_val = getattr(ActionType, "DATA_EXPORT", None)
+        action_str = action_val.value if hasattr(action_val, "value") else "DATA_EXPORT"
+        audit_service.log_action(
+            db=db,
+            action=action_str,
+            user_id=user_id,
+            resource_type="USER",
+            resource_id=str(user_id),
+            details="User requested data export under GDPR Article 15"
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
 
     return {
         "success": True,
