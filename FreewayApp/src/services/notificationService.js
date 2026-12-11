@@ -65,20 +65,21 @@ export async function ensureIncomingCallChannel() {
 }
 
 export async function ensureEmergencyAlarmChannel() {
-  if (Platform.OS !== 'android') return 'freeway_emergency_banner_v4';
-  try { await notifee.deleteChannel('freeway_emergency_alarm_v1'); } catch (_) {}
-  try { await notifee.deleteChannel('freeway_emergency_alarm_v2'); } catch (_) {}
-  try { await notifee.deleteChannel('freeway_emergency_alarm_v3'); } catch (_) {}
+  if (Platform.OS !== 'android') return 'freeway_emergency_popup_v5';
+  for (const oldId of ['freeway_emergency_alarm_v1', 'freeway_emergency_alarm_v2', 'freeway_emergency_alarm_v3', 'freeway_emergency_banner_v4']) {
+    try { await notifee.deleteChannel(oldId); } catch (_) {}
+  }
   await notifee.createChannel({
-    id: 'freeway_emergency_banner_v4',
+    id: 'freeway_emergency_popup_v5',
     name: 'Emergency Move Requests',
     importance: AndroidImportance.HIGH,
     bypassDnd: true,
+    sound: 'default',
     vibration: true,
     vibrationPattern: [300, 800, 1000, 800],
     visibility: AndroidVisibility.PUBLIC,
   });
-  return 'freeway_emergency_banner_v4';
+  return 'freeway_emergency_popup_v5';
 }
 
 export async function ensureObstructionRequestChannel() {
@@ -166,9 +167,11 @@ export async function displayEmergencyNotification(data) {
       data: { ...data, requestId: reqId, type: data.type || 'OBSTRUCTION_REQUEST', isEmergency: 'true' },
       android: {
         channelId,
+        smallIcon: 'ic_launcher',
         importance: AndroidImportance.HIGH,
         category: AndroidCategory.TRANSPORT,
         visibility: AndroidVisibility.PUBLIC,
+        sound: 'default',
         ongoing: false,
         autoCancel: true,
         vibrationPattern: [300, 800, 1000, 800],
