@@ -234,12 +234,12 @@ export default function ProfileScreen({ navigation }) {
     const score = profile?.reputationScore ?? user?.reputationScore ?? 'N/A';
     const subject = encodeURIComponent('FreeWay Community - Help & Restore Reputation Score');
     const body = encodeURIComponent(
-      Hello FreeWay Admin,\n\nI would like to request help and a review to restore my Reputation Score.\n\n +
-      • User ID: \n +
-      • Current Reputation Score: \n +
-      • Reason / Details:\n[Please describe why your score dropped or the issue you faced]\n\nThank you.
+      'Hello FreeWay Admin,\n\nI would like to request help and a review to restore my Reputation Score.\n\n' +
+      'User ID: ' + uid + '\n' +
+      'Current Reputation Score: ' + score + '\n' +
+      'Reason / Details:\n[Please describe why your score dropped or the issue you faced]\n\nThank you.'
     );
-    const mailUrl = mailto:lakshman102999@gmail.com?subject=&body=;
+    const mailUrl = 'mailto:lakshman102999@gmail.com?subject=' + subject + '&body=' + body;
     try {
       const supported = await Linking.canOpenURL(mailUrl);
       if (supported) {
