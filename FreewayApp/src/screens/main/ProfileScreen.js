@@ -212,17 +212,22 @@ export default function ProfileScreen({ navigation }) {
     ]);
   };
 
-  // --- GDPR Export: fetch and share as JSON file ---
+  // --- GDPR Export: fetch and share full JSON payload ---
   const handleExportData = async () => {
     setSaving(true);
     try {
       const res = await api.exportUserData();
-      const json = JSON.stringify(res?.data ?? res, null, 2);
+      const payload = res?.data ?? res;
+      const json = JSON.stringify(payload, null, 2);
+      const exportedAt = payload?.export_metadata?.exported_at || new Date().toISOString();
       await Share.share({
-        message: json.length > 4000
-          ? `FreeWay Community — Data Export (GDPR Art. 15)\nExported: ${res?.data?.export_metadata?.exported_at || 'now'}\n\n(json attached via share sheet on device)`
-          : json,
-        title: 'FreeWay Data Export (GDPR)',
+        title: 'FreeWay Data Export (GDPR Art. 15)',
+        message: [
+          'FreeWay Community — Data Export (GDPR Art. 15)',
+          'Exported: ' + exportedAt,
+          '',
+          json,
+        ].join(String.fromCharCode(10)),
       });
     } catch (err) {
       if (err?.message !== 'User did not share') {

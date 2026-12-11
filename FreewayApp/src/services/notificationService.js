@@ -65,21 +65,20 @@ export async function ensureIncomingCallChannel() {
 }
 
 export async function ensureEmergencyAlarmChannel() {
-  if (Platform.OS !== 'android') return 'freeway_emergency_alarm_v3';
+  if (Platform.OS !== 'android') return 'freeway_emergency_banner_v4';
   try { await notifee.deleteChannel('freeway_emergency_alarm_v1'); } catch (_) {}
   try { await notifee.deleteChannel('freeway_emergency_alarm_v2'); } catch (_) {}
+  try { await notifee.deleteChannel('freeway_emergency_alarm_v3'); } catch (_) {}
   await notifee.createChannel({
-    id: 'freeway_emergency_alarm_v3',
-    name: 'Emergency Alerts',
+    id: 'freeway_emergency_banner_v4',
+    name: 'Emergency Move Requests',
     importance: AndroidImportance.HIGH,
     bypassDnd: true,
-    sound: 'ringtone',
-    loopSound: false,
     vibration: true,
     vibrationPattern: [300, 800, 1000, 800],
     visibility: AndroidVisibility.PUBLIC,
   });
-  return 'freeway_emergency_alarm_v3';
+  return 'freeway_emergency_banner_v4';
 }
 
 export async function ensureObstructionRequestChannel() {
@@ -144,7 +143,8 @@ export async function displayIncomingCallNotification(data) {
 }
 
 export async function displayEmergencyNotification(data) {
-  if (!data?.requestId) return;
+  if (!data) return;
+  const reqId = String(data.requestId || data.request_id || Date.now());
   try {
     const mod = require('react-native').NativeModules?.EmergencyAlarm;
     console.log('Triggering EmergencyAlarm native module (2.5s):', Boolean(mod));
@@ -153,20 +153,22 @@ export async function displayEmergencyNotification(data) {
     console.warn('EmergencyAlarm.playAlarm error:', err);
   }
   const channelId = await ensureEmergencyAlarmChannel();
+  const plateLabel = data.vehicle || data.targetVehicle || data.vehicleNumber || '';
+  const defaultBody = plateLabel
+    ? `Urgent: Your vehicle (${plateLabel}) is blocking someone. Please move it immediately.`
+    : 'Urgent: Your vehicle is blocking someone. Please move it immediately.';
 
   try {
     await notifee.displayNotification({
-      id: `emergency_${data.requestId}`,
-      title: data.title || '🚨 Emergency Alert',
-      body: data.body || 'Urgent: Vehicle obstruction requires immediate attention',
-      data,
+      id: `emergency_${reqId}`,
+      title: data.title || '🚨 Emergency Vehicle Move Request',
+      body: data.body || defaultBody,
+      data: { ...data, requestId: reqId, type: data.type || 'OBSTRUCTION_REQUEST', isEmergency: 'true' },
       android: {
         channelId,
         importance: AndroidImportance.HIGH,
         category: AndroidCategory.TRANSPORT,
         visibility: AndroidVisibility.PUBLIC,
-        sound: 'ringtone',
-        loopSound: false,
         ongoing: false,
         autoCancel: true,
         vibrationPattern: [300, 800, 1000, 800],
@@ -180,6 +182,10 @@ export async function displayEmergencyNotification(data) {
           {
             title: '✅ Acknowledge',
             pressAction: { id: 'acknowledge_emergency', launchActivity: 'default' },
+          },
+          {
+            title: '🚗 Open Request',
+            pressAction: { id: 'default', launchActivity: 'default' },
           },
         ],
       },
