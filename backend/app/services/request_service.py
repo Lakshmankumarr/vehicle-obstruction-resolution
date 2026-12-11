@@ -147,7 +147,8 @@ class RequestService:
             target_user=target_user,
             request_id=req_record.id,
             vehicle_plate=masked_plate,
-            message=req_record.message
+            message=req_record.message,
+            is_emergency=is_emergency
         )
 
         # 11. Sync to Firestore for real-time updates
