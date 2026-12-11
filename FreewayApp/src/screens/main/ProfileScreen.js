@@ -635,12 +635,11 @@ export default function ProfileScreen({ navigation }) {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>🆘 Help & Restore Reputation</Text>
-            <Text style={[styles.modalBody, { marginBottom: 10 }]}>
-              Admin Support: lakshman102999@gmail.com{'\n'}
-              User ID: {user?.id || user?.userId || 'N/A'}{'
-'}
-              Current Score: {profile?.reputationScore ?? user?.reputationScore ?? 'N/A'}
-            </Text>
+            <View style={{ marginBottom: 10 }}>
+              <Text style={styles.modalBody}>Admin Support: lakshman102999@gmail.com</Text>
+              <Text style={styles.modalBody}>User ID: {user?.id || user?.userId || 'N/A'}</Text>
+              <Text style={styles.modalBody}>Current Score: {profile?.reputationScore ?? user?.reputationScore ?? 'N/A'}</Text>
+            </View>
             <TextInput
               style={{
                 borderWidth: 1,
