@@ -93,7 +93,7 @@ export default function ProfileScreen({ navigation }) {
 
   const totalRequests = user?.total_requests ?? user?.totalRequests ?? 0;
   const resolvedRequests = user?.resolved_requests ?? user?.resolvedRequests ?? 0;
-  const repScore = user?.reputation_score ?? user?.reputationScore ?? null;
+  const repScore = user?.reputation_score ?? user?.reputationScore ?? 100; const repTier = repScore >= 90 ? '🛡️ Trusted Driver' : repScore >= 70 ? '✅ Good Standing' : '⚠️ Under Review';
 
   // --- Push Notifications toggle: persist locally + backend token active state ---
   const handleToggleNotifications = async (value) => {

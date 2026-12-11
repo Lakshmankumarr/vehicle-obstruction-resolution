@@ -21,6 +21,14 @@ from app.utils.datetime import now_utc
 from app.services.email_service import email_service
 
 
+def adjust_user_reputation(user: Optional[User], delta: float) -> None:
+    """Safely adjusts user reputationScore clamped between 0.0 and 100.0."""
+    if not user:
+        return
+    current = float(user.reputationScore if user.reputationScore is not None else 100.0)
+    user.reputationScore = round(max(0.0, min(100.0, current + delta)), 1)
+
+
 class ReportService:
     """Manages community trust, user reporting, and automated abuse penalization."""
 
@@ -28,30 +36,15 @@ class ReportService:
         self,
         db: Session,
         reporter_id: UUID,
-        target_user_id: UUID,
-        reason: str,
+        target_user_id: Optional[UUID] = None,
+        reason: str = ReportReason.SPAM.value,
         description: Optional[str] = None,
         request_id: Optional[UUID] = None
     ) -> Dict[str, Any]:
         """
-        Creates an abuse report with target validation and persistent strike tracking.
+        Creates an abuse report with target resolution, duplicate protection, and reputation adjustments.
         """
-        # 1. Prevent self-reports
-        if reporter_id == target_user_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="You cannot report yourself."
-            )
-
-        # 2. Validate target user existence (Fixes Issue 25)
-        target_user = db.query(User).filter(User.id == target_user_id).first()
-        if not target_user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Reported target user does not exist."
-            )
-
-        # 3. Validate request existence if provided
+        req_check = None
         if request_id:
             req_check = db.query(Request).filter(Request.id == request_id).first()
             if not req_check:
@@ -59,8 +52,42 @@ class ReportService:
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Referenced request not found."
                 )
+            # Automatically resolve opposite participant if target_user_id is omitted or accidentally self
+            if not target_user_id or target_user_id == reporter_id:
+                if req_check.requesterId == reporter_id and req_check.targetUserId:
+                    target_user_id = req_check.targetUserId
+                elif req_check.targetUserId == reporter_id and req_check.requesterId:
+                    target_user_id = req_check.requesterId
 
-        # 4. Enforce daily report limit per reporter
+            # Prevent duplicate report by same user on same request
+            dup = db.query(Report).filter(
+                Report.reporterId == reporter_id,
+                Report.requestId == request_id
+            ).first()
+            if dup:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="You have already submitted a report for this request."
+                )
+
+        # 1. Prevent self-reports
+        if target_user_id and reporter_id == target_user_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You cannot report yourself."
+            )
+
+        # 2. Validate target user existence when target_user_id is provided
+        target_user = None
+        if target_user_id:
+            target_user = db.query(User).filter(User.id == target_user_id).first()
+            if not target_user:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Reported target user does not exist."
+                )
+
+        # 3. Enforce daily report limit per reporter
         now = now_utc()
         day_ago = now - timedelta(days=1)
         recent_reports = db.query(Report).filter(
@@ -74,7 +101,7 @@ class ReportService:
                 detail="Daily report submission limit reached."
             )
 
-        # 5. Create Report record
+        # 4. Create Report record
         rep = Report(
             reporterId=reporter_id,
             targetUserId=target_user_id,
@@ -86,31 +113,33 @@ class ReportService:
         )
         db.add(rep)
 
-        # 6. Increment reporter counter
+        # 5. Increment reporter counter
         reporter = db.query(User).filter(User.id == reporter_id).first()
         if reporter:
             reporter.reportCount += 1
 
-        # 7. Check cumulative complaints against target user (Fixes Issue 11)
-        target_total_reports = db.query(Report).filter(
-            Report.targetUserId == target_user_id
-        ).count() + 1
+        # 6. Adjust target user reputation & check cumulative strikes
+        if target_user:
+            adjust_user_reputation(target_user, -5.0)
+            target_total_reports = db.query(Report).filter(
+                Report.targetUserId == target_user_id
+            ).count() + 1
 
-        if target_total_reports >= settings.STRIKE_THRESHOLD:
-            target_user.isFlagged = True
-            target_user.strikeCount += 1
-            logger.warning("Target user {} flagged: {} reports, {} strikes", target_user_id, target_total_reports, target_user.strikeCount)
-            if target_user.strikeCount >= settings.STRIKE_THRESHOLD:
-                target_user.isBanned = True
-                logger.error("User {} automatically suspended due to excessive strikes", target_user_id)
+            if target_total_reports >= settings.STRIKE_THRESHOLD:
+                target_user.isFlagged = True
+                target_user.strikeCount += 1
+                logger.warning("Target user {} flagged: {} reports, {} strikes", target_user_id, target_total_reports, target_user.strikeCount)
+                if target_user.strikeCount >= settings.STRIKE_THRESHOLD:
+                    target_user.isBanned = True
+                    logger.error("User {} automatically suspended due to excessive strikes", target_user_id)
 
-        # 8. Record audit log
+        # 7. Record audit log
         audit = AuditLog(
             userId=reporter_id,
             action=ActionType.REPORT_CREATE.value,
             resourceType="REPORT",
             resourceId=str(rep.id),
-            details=f"Report against {target_user_id} for {reason}"
+            details=f"Report against {target_user_id or 'PLATFORM'} for {reason}"
         )
         db.add(audit)
         db.commit()
@@ -121,7 +150,7 @@ class ReportService:
             email_service.send_report_notification({
                 "report_id": str(rep.id),
                 "reporter_id": str(reporter_id),
-                "target_user_id": str(target_user_id),
+                "target_user_id": str(target_user_id) if target_user_id else None,
                 "reason": reason,
                 "description": description,
                 "request_id": str(request_id) if request_id else None,
@@ -153,18 +182,21 @@ class ReportService:
         if not rep:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found.")
 
-        rep.status = ReportStatus.ACTIONED.value
+        rep.status = ReportStatus.ACTIONED.value if action != AdminAction.NO_ACTION else ReportStatus.DISMISSED.value
         rep.action = action.value
         rep.reviewedBy = admin_id
         rep.reviewedAt = now_utc()
 
-        target = db.query(User).filter(User.id == rep.targetUserId).first()
+        target = db.query(User).filter(User.id == rep.targetUserId).first() if rep.targetUserId else None
         if target:
             if action in [AdminAction.STRIKE, AdminAction.TEMPORARY_BAN, AdminAction.PERMANENT_BAN]:
                 target.strikeCount += 1
                 target.isFlagged = True
+                adjust_user_reputation(target, -10.0)
                 if action == AdminAction.PERMANENT_BAN:
                     target.isBanned = True
+            elif action == AdminAction.NO_ACTION:
+                adjust_user_reputation(target, +5.0)
 
         db.commit()
         return {"success": True, "message": f"Report actioned with {action.value}"}

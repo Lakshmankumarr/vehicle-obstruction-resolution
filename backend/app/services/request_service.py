@@ -24,6 +24,7 @@ from app.utils.vehicle_validation import normalize_vehicle_number, mask_vehicle_
 from app.services.rate_limit_service import rate_limit_service
 from app.services.notification_service import notification_service
 from app.services.firestore_service import firestore_service
+from app.services.report_service import adjust_user_reputation
 
 
 class RequestService:
@@ -208,6 +209,8 @@ class RequestService:
             else RequestStatus.ACKNOWLEDGED.value
         )
 
+        elapsed_mins = (now - req.createdAt).total_seconds() / 60.0 if req.createdAt else 999
+        adjust_user_reputation(target_user, 2.0 if elapsed_mins <= 5.0 else 1.0)
         requester = db.query(User).filter(User.id == req.requesterId).first()
         if requester:
             notification_service.send_response_alert(
@@ -255,6 +258,9 @@ class RequestService:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Unauthorized.")
 
         now = now_utc()
+        if req.status != RequestStatus.RESOLVED.value:
+            adjust_user_reputation(db.query(User).filter(User.id == req.targetUserId).first(), 1.5)
+            adjust_user_reputation(db.query(User).filter(User.id == req.requesterId).first(), 0.5)
         req.status = RequestStatus.RESOLVED.value
         req.resolvedAt = now
         db.commit()
@@ -335,6 +341,7 @@ class RequestService:
             )
 
         now = now_utc()
+        adjust_user_reputation(db.query(User).filter(User.id == req.targetUserId).first(), -5.0)
         req.status = RequestStatus.ESCALATED.value
         req.escalatedAt = now
         db.commit()
