@@ -22,6 +22,10 @@ from app.utils.datetime import now_utc
 router = APIRouter()
 
 
+def _iso(v):
+    return v.isoformat() if hasattr(v, "isoformat") else (str(v) if v is not None else None)
+
+
 @router.get("/export", response_model=Dict[str, Any])
 async def export_user_data(
     current_user: User = Depends(get_current_user),
@@ -51,17 +55,17 @@ async def export_user_data(
         },
         "user_profile": {
             "id": str(current_user.id),
-            "phoneNumber": current_user.phoneNumber,
-            "name": current_user.name,
-            "isActive": current_user.isActive,
-            "isBanned": current_user.isBanned,
-            "isFlagged": current_user.isFlagged,
-            "strikeCount": current_user.strikeCount,
-            "reputationScore": current_user.reputationScore,
-            "requestCount": current_user.requestCount,
-            "reportCount": current_user.reportCount,
-            "createdAt": current_user.createdAt.isoformat() if current_user.createdAt else None,
-            "lastLoginAt": current_user.lastLoginAt.isoformat() if current_user.lastLoginAt else None
+            "phoneNumber": getattr(current_user, "phoneNumber", None),
+            "name": getattr(current_user, "name", None),
+            "isActive": getattr(current_user, "isActive", True),
+            "isBanned": getattr(current_user, "isBanned", False),
+            "isFlagged": getattr(current_user, "isFlagged", False),
+            "strikeCount": getattr(current_user, "strikeCount", 0),
+            "reputationScore": getattr(current_user, "reputationScore", 100.0),
+            "requestCount": getattr(current_user, "requestCount", len(sent_requests)),
+            "reportCount": getattr(current_user, "reportCount", len(reports_made)),
+            "createdAt": _iso(getattr(current_user, "createdAt", None)),
+            "lastLoginAt": _iso(getattr(current_user, "lastLoginAt", None))
         },
         "vehicles": [
             {
@@ -71,8 +75,8 @@ async def export_user_data(
                 "vehicleType": v.vehicleType,
                 "isPrimary": v.isPrimary,
                 "isActive": v.isActive,
-                "registeredAt": v.registeredAt.isoformat() if v.registeredAt else None,
-                "lastIdentifiedAt": v.lastIdentifiedAt.isoformat() if v.lastIdentifiedAt else None
+                "registeredAt": _iso(getattr(v, "registeredAt", None) or getattr(v, "createdAt", None)),
+                "lastIdentifiedAt": _iso(getattr(v, "lastIdentifiedAt", None))
             }
             for v in vehicles
         ],
@@ -137,7 +141,7 @@ async def export_user_data(
                 "platform": dt.platform,
                 "isActive": dt.isActive,
                 "createdAt": dt.createdAt.isoformat() if dt.createdAt else None,
-                "lastUsedAt": dt.lastUsedAt.isoformat() if dt.lastUsedAt else None
+                "lastUsedAt": _iso(getattr(dt, "lastUsedAt", None))
             }
             for dt in device_tokens
         ],

@@ -232,25 +232,29 @@ export default function ProfileScreen({ navigation }) {
   const handleHelpRestoreReputation = async () => {
     const uid = user?.id || user?.userId || 'N/A';
     const score = profile?.reputationScore ?? user?.reputationScore ?? 'N/A';
-    const plainBody = 'Hello FreeWay Admin,
-
-I would like to request help and a review to restore my Reputation Score.
-
-User ID: ' + uid + '
-Current Reputation Score: ' + score + '
-Reason / Details:
-[Please describe why your score dropped or the issue you faced]
-
-Thank you.';
+    const plainBody = [
+      'Hello FreeWay Admin,',
+      '',
+      'I would like to request help and a review to restore my Reputation Score.',
+      '',
+      'User ID: ' + uid,
+      'Current Reputation Score: ' + score,
+      'Reason / Details:',
+      '[Please describe why your score dropped or the issue you faced]',
+      '',
+      'Thank you.',
+    ].join('
+');
     const mailUrl = 'mailto:lakshman102999@gmail.com?subject=' + encodeURIComponent('FreeWay Community - Help & Restore Reputation Score') + '&body=' + encodeURIComponent(plainBody);
     try {
       await Linking.openURL(mailUrl);
     } catch (_) {
       try {
-        await Share.share({ title: 'FreeWay Reputation Score Appeal', message: 'To: lakshman102999@gmail.com
-Subject: FreeWay Community - Help & Restore Reputation Score
-
-' + plainBody });
+        await Share.share({
+          title: 'FreeWay Reputation Score Appeal',
+          message: ['To: lakshman102999@gmail.com', 'Subject: FreeWay Community - Help & Restore Reputation Score', '', plainBody].join('
+'),
+        });
       } catch (__) {
         Alert.alert('Contact Admin', 'Please email lakshman102999@gmail.com with your User ID (' + uid + ') to request a reputation score review.');
       }
