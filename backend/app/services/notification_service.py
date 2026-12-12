@@ -108,16 +108,23 @@ class NotificationService:
         target_user: User,
         request_id: UUID,
         vehicle_plate: str,
-        message: Optional[str]
+        message: Optional[str],
+        is_emergency: bool = False
     ):
         """Alerts the blocking vehicle owner that someone needs them to move."""
-        title = "🚗 Vehicle Move Request"
-        body = f"Your vehicle {vehicle_plate} is blocking someone. Please move it."
+        emerg = bool(is_emergency) or ("[EMERGENCY]" in (message or "").upper())
+        title = "EMERGENCY: Vehicle Move Request" if emerg else "Vehicle Move Request"
+        body = (
+            f"URGENT: Your vehicle {vehicle_plate} is blocking an emergency/access path. Move immediately!"
+            if emerg else f"Your vehicle {vehicle_plate} is blocking someone. Please move it."
+        )
         data = {
-            "type": "OBSTRUCTION_REQUEST",
+            "type": "EMERGENCY_ALERT" if emerg else "OBSTRUCTION_REQUEST",
             "requestId": str(request_id),
             "vehicle": vehicle_plate,
-            "message": message or ""
+            "message": message or "",
+            "isEmergency": "true" if emerg else "false",
+            "priority": "emergency" if emerg else "high"
         }
         self.dispatch_notification(db=db, user_id=target_user.id, title=title, body=body, data=data)
 
