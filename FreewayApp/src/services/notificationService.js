@@ -1,4 +1,4 @@
-async function isSenderMuted24h(data) {
+﻿async function isSenderMuted24h(data) {
   try {
     const senderId = data?.requesterId || data?.callerId || data?.senderId;
     if (!senderId) return false;
@@ -153,48 +153,53 @@ export async function displayEmergencyNotification(data) {
   } catch (err) {
     console.warn('EmergencyAlarm.playAlarm error:', err);
   }
-  const channelId = await ensureEmergencyAlarmChannel();
-  const plateLabel = data.vehicle || data.targetVehicle || data.vehicleNumber || '';
-  const defaultBody = plateLabel
-    ? `Urgent: Your vehicle (${plateLabel}) is blocking someone. Please move it immediately.`
-    : 'Urgent: Your vehicle is blocking someone. Please move it immediately.';
 
   try {
+    const channelId = await ensureEmergencyAlarmChannel();
+    const plateLabel = data.vehicle || data.targetVehicle || data.vehicleNumber || '';
+    const defaultBody = plateLabel
+      ? `Urgent: Your vehicle (${plateLabel}) is blocking someone. Please move it immediately.`
+      : 'Urgent: Your vehicle is blocking someone. Please move it immediately.';
+
     await notifee.displayNotification({
       id: `emergency_${reqId}`,
-      title: data.title || '🚨 Emergency Vehicle Move Request',
+      title: data.title || 'Emergency Vehicle Move Request',
       body: data.body || defaultBody,
-      data: { ...data, requestId: reqId, type: data.type || 'OBSTRUCTION_REQUEST', isEmergency: 'true' },
+      data: {
+        ...data,
+        requestId: reqId,
+        type: data.type || 'OBSTRUCTION_REQUEST',
+        isEmergency: 'true',
+      },
       android: {
         channelId,
         smallIcon: 'ic_launcher',
         importance: AndroidImportance.HIGH,
-        category: AndroidCategory.TRANSPORT,
+        category: AndroidCategory.ALARM,
         visibility: AndroidVisibility.PUBLIC,
         sound: 'default',
         ongoing: false,
         autoCancel: true,
         vibrationPattern: [300, 800, 1000, 800],
-        headsUp: true,
-        timeoutAfter: 0,
         pressAction: {
           id: 'default',
           launchActivity: 'default',
         },
         actions: [
           {
-            title: '✅ Acknowledge',
+            title: 'Acknowledge',
             pressAction: { id: 'acknowledge_emergency', launchActivity: 'default' },
           },
           {
-            title: '🚗 Open Request',
+            title: 'Open Request',
             pressAction: { id: 'default', launchActivity: 'default' },
           },
         ],
       },
     });
+    console.log('Emergency Notifee notification displayed:', `emergency_${reqId}`);
   } catch (e) {
-    console.warn('Failed to display emergency notification:', e);
+    console.error('Failed to display emergency notification:', e);
   }
 }
 
@@ -574,6 +579,7 @@ async function handleNotificationNavigation(navOrRef, data) { let navigation = n
 
   filterAndNavigate();
 }
+
 
 
 

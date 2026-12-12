@@ -1,4 +1,4 @@
-"""
+﻿"""
 Firebase Cloud Messaging service
 Validates: Requirements 10.1, 16.1, 16.2, 16.3
 """
@@ -88,13 +88,19 @@ class FirebaseService:
         try:
             str_data = {str(k): str(v) for k, v in (data or {}).items() if v is not None}
             msg_type = str_data.get("type", "")
-            is_call_event = msg_type in ("INCOMING_CALL", "CALL_TERMINATED", "EMERGENCY_ALERT") or str_data.get("priority") == "emergency" or str_data.get("isEmergency") == "true"
-            if is_call_event:
+            is_call_event = msg_type in ("INCOMING_CALL", "CALL_TERMINATED")
+            is_emergency_event = (
+                str_data.get("isEmergency", "").lower() == "true"
+                or str_data.get("priority", "").lower() == "emergency"
+                or msg_type == "EMERGENCY_ALERT"
+            )
+            is_data_only = is_call_event or is_emergency_event
+            if is_data_only:
                 str_data.setdefault("title", title)
                 str_data.setdefault("body", body)
 
             message = messaging.Message(
-                notification=None if is_call_event else messaging.Notification(
+                notification=None if is_data_only else messaging.Notification(
                     title=title,
                     body=body,
                 ),
@@ -103,7 +109,7 @@ class FirebaseService:
                 android=messaging.AndroidConfig(
                     priority="high",
                     ttl=30 if is_call_event else None,
-                    notification=None if is_call_event else messaging.AndroidNotification(
+                    notification=None if is_data_only else messaging.AndroidNotification(
                         channel_id="freeway_notifications",
                         priority="high",
                         default_sound=True,
@@ -133,3 +139,4 @@ class FirebaseService:
 
 # Global Firebase service instance
 firebase_service = FirebaseService()
+
