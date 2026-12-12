@@ -108,8 +108,7 @@ class NotificationService:
         target_user: User,
         request_id: UUID,
         vehicle_plate: str,
-        message: Optional[str],
-        is_emergency: bool = False
+        message: Optional[str]
     ):
         """Alerts the blocking vehicle owner that someone needs them to move."""
         title = "🚗 Vehicle Move Request"
@@ -118,8 +117,7 @@ class NotificationService:
             "type": "OBSTRUCTION_REQUEST",
             "requestId": str(request_id),
             "vehicle": vehicle_plate,
-            "message": message or "",
-            "priority": "emergency" if is_emergency else "normal"
+            "message": message or ""
         }
         self.dispatch_notification(db=db, user_id=target_user.id, title=title, body=body, data=data)
 
