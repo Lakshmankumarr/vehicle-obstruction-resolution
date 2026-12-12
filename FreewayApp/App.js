@@ -1,6 +1,6 @@
 /**
  * FreeWay Community — Root App Component
- * Sets up NavigationContainer, AuthProvider, NetworkProvider, and SafeAreaProvider.
+ * Sets up NavigationContainer, AuthProvider, and SafeAreaProvider.
  */
 import 'react-native-gesture-handler';
 import React, { useEffect, useRef } from 'react';
@@ -9,9 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
 import { AuthProvider, useAuth } from './src/context/AuthContext';
-import { NetworkProvider, useNetwork } from './src/context/NetworkContext';
 import { setupNotificationListeners } from './src/services/notificationService';
-import NetworkBanner from './src/components/NetworkBanner';
 import AppNavigator from './src/navigation/AppNavigator';
 
 // Dark navigation theme matching our design system
@@ -29,7 +27,6 @@ const DarkTheme = {
 
 function AppContent() {
   const { isAuthenticated, isLoading } = useAuth();
-  const { isOnline } = useNetwork();
   const navigationRef = useRef(null);
 
   useEffect(() => {
@@ -40,12 +37,9 @@ function AppContent() {
   }, [isAuthenticated, isLoading]);
 
   return (
-    <NetworkProvider>
-      <NavigationContainer ref={navigationRef} theme={DarkTheme}>
-        <AppNavigator />
-        <NetworkBanner onRetry={() => { /* trigger reconnect */ }} />
-      </NavigationContainer>
-    </NetworkProvider>
+    <NavigationContainer ref={navigationRef} theme={DarkTheme}>
+      <AppNavigator />
+    </NavigationContainer>
   );
 }
 
