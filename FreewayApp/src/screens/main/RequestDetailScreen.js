@@ -176,7 +176,8 @@ export default function RequestDetailScreen({ route, navigation }) {
     const reqTarget = request?.targetUserId || request?.target_user_id || null;
     const reqSender = request?.requesterId || request?.requester_id || null;
     const myId = user?.id || user?.userId || null;
-    return (myId && reqTarget && String(myId) === String(reqTarget)) ? reqSender : reqTarget;
+    if (myId && reqSender && String(myId) === String(reqSender)) return reqTarget;
+    return reqSender || reqTarget;
   };
 
   React.useEffect(() => {
@@ -185,6 +186,18 @@ export default function RequestDetailScreen({ route, navigation }) {
     AsyncStorage.getItem('@freeway_muted_senders').then((raw) => {
       const map = raw ? JSON.parse(raw) : {};
       setIsMuted24h(Boolean(map[String(otherId)] && map[String(otherId)] > Date.now()));
+    }).catch(() => {});
+    api.getMuteStatus(otherId).then(async (res) => {
+      const muted = Boolean(res?.muted);
+      setIsMuted24h(muted);
+      const raw = await AsyncStorage.getItem('@freeway_muted_senders');
+      const map = raw ? JSON.parse(raw) : {};
+      if (muted && res?.expiresAt) {
+        map[String(otherId)] = new Date(res.expiresAt).getTime();
+      } else if (!muted) {
+        delete map[String(otherId)];
+      }
+      await AsyncStorage.setItem('@freeway_muted_senders', JSON.stringify(map));
     }).catch(() => {});
   }, [request, user]);
 
@@ -198,18 +211,20 @@ export default function RequestDetailScreen({ route, navigation }) {
       const raw = await AsyncStorage.getItem('@freeway_muted_senders');
       const map = raw ? JSON.parse(raw) : {};
       if (isMuted24h) {
+        await api.unmuteSender(otherId);
         delete map[String(otherId)];
         await AsyncStorage.setItem('@freeway_muted_senders', JSON.stringify(map));
         setIsMuted24h(false);
-        Alert.alert('Unmuted', 'Notifications and calls from this user are re-enabled.');
+        Alert.alert('Unmuted', 'Notifications, requests, and calls from this sender are re-enabled.');
       } else {
+        await api.muteSender24h(otherId, 24);
         map[String(otherId)] = Date.now() + 24 * 60 * 60 * 1000;
         await AsyncStorage.setItem('@freeway_muted_senders', JSON.stringify(map));
         setIsMuted24h(true);
-        Alert.alert('Muted for 24 Hours', 'Incoming alerts and calls from this sender are muted on this device for 24 hours.');
+        Alert.alert('Muted for 24 Hours', 'This sender is blocked from sending you requests, alerts, or calls for 24 hours.');
       }
     } catch (e) {
-      Alert.alert('Error', 'Could not update mute setting.');
+      Alert.alert('Error', e?.message || 'Could not update mute setting.');
     }
   };
 

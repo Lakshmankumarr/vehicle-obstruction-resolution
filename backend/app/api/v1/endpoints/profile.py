@@ -175,3 +175,80 @@ async def get_profile(
             reset_time=rate_status.reset_time.isoformat() if rate_status.reset_time else ""
         )
     )
+
+
+class MuteUserRequest(BaseModel):
+    targetUserId: str = Field(..., min_length=1, max_length=64)
+    hours: int = Field(default=24, ge=1, le=168)
+
+
+@router.post("/mute")
+def mute_sender_24h(
+    req: MuteUserRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Mute a sender for 24 hours so they cannot send requests or calls to current_user."""
+    from datetime import datetime, timedelta
+    from app.models.muted_user import MutedUser
+
+    target_id = str(req.targetUserId).strip()
+    if target_id == str(current_user.id):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot mute yourself.")
+
+    now = datetime.utcnow()
+    expires_at = now + timedelta(hours=req.hours)
+    db.query(MutedUser).filter(
+        MutedUser.muterId == str(current_user.id),
+        MutedUser.mutedUserId == target_id,
+    ).delete(synchronize_session=False)
+
+    entry = MutedUser(
+        muterId=str(current_user.id),
+        mutedUserId=target_id,
+        expiresAt=expires_at,
+        createdAt=now,
+    )
+    db.add(entry)
+    db.commit()
+    return {"success": True, "muted": True, "expiresAt": expires_at.isoformat() + "Z"}
+
+
+@router.post("/unmute")
+def unmute_sender_24h(
+    req: MuteUserRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Unmute a previously muted sender immediately."""
+    from app.models.muted_user import MutedUser
+
+    target_id = str(req.targetUserId).strip()
+    db.query(MutedUser).filter(
+        MutedUser.muterId == str(current_user.id),
+        MutedUser.mutedUserId == target_id,
+    ).delete(synchronize_session=False)
+    db.commit()
+    return {"success": True, "muted": False}
+
+
+@router.get("/mute-status/{target_user_id}")
+def get_mute_status(
+    target_user_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Check whether current_user currently has target_user_id muted."""
+    from datetime import datetime
+    from app.models.muted_user import MutedUser
+
+    now = datetime.utcnow()
+    active = db.query(MutedUser).filter(
+        MutedUser.muterId == str(current_user.id),
+        MutedUser.mutedUserId == str(target_user_id).strip(),
+        MutedUser.expiresAt > now,
+    ).first()
+    return {
+        "muted": bool(active),
+        "expiresAt": (active.expiresAt.isoformat() + "Z") if active else None,
+    }
