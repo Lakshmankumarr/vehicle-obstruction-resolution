@@ -228,7 +228,7 @@ export async function displayObstructionRequestNotification(data) {
         },
         // Heads-up banner settings
         headsUp: true,
-        timeoutAfter: 0, // No timeout for standard requests
+// No timeout for standard requests
       },
     });
   } catch (e) {
