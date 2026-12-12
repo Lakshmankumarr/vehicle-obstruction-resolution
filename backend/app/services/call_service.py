@@ -76,6 +76,19 @@ class CallService:
         if not target_user or not target_user.isActive:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle owner not found or inactive.")
 
+        from datetime import datetime as _dt
+        from app.models.muted_user import MutedUser
+        active_mute = db.query(MutedUser).filter(
+            MutedUser.muterId == str(target_user.id),
+            MutedUser.mutedUserId == str(requester.id),
+            MutedUser.expiresAt > _dt.utcnow(),
+        ).first()
+        if active_mute:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This vehicle owner has muted calls and alerts from you for 24 hours."
+            )
+
         # Create call session
         now = now_utc()
         expires = now + timedelta(minutes=self.CALL_EXPIRY_MINUTES)

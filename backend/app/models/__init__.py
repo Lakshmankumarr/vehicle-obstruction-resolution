@@ -9,6 +9,7 @@ from app.models.request import Request, RequestStatus, ResponseType
 from app.models.report import Report, ReportReason, ReportStatus, AdminAction
 from app.models.audit_log import AuditLog, ActionType
 from app.models.call_session import CallSession
+from app.models.muted_user import MutedUser
 
 __all__ = [
     "User",
@@ -24,4 +25,5 @@ __all__ = [
     "AuditLog",
     "ActionType",
     "CallSession",
+    "MutedUser",
 ]

@@ -1,6 +1,6 @@
 ﻿async function isSenderMuted24h(data) {
   try {
-    const senderId = data?.requesterId || data?.callerId || data?.senderId;
+    const senderId = data?.requesterId || data?.requester_id || data?.callerId || data?.caller_id || data?.senderId || data?.sender_id;
     if (!senderId) return false;
     const AsyncStorage = require('@react-native-async-storage/async-storage').default;
     const raw = await AsyncStorage.getItem('@freeway_muted_senders');

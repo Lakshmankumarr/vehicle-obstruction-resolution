@@ -396,6 +396,27 @@ class ApiClient {
       body: JSON.stringify({ token, enabled, deviceType: "ANDROID" }),
     });
   }
+
+  // --- 24h Sender Mute / Unmute ---
+  async muteSender24h(targetUserId, hours = 24) {
+    return this.request("/profile/mute", {
+      method: "POST",
+      body: JSON.stringify({ targetUserId: String(targetUserId), hours }),
+    });
+  }
+
+  async unmuteSender(targetUserId) {
+    return this.request("/profile/unmute", {
+      method: "POST",
+      body: JSON.stringify({ targetUserId: String(targetUserId) }),
+    });
+  }
+
+  async getMuteStatus(targetUserId) {
+    return this.request(`/profile/mute-status/${encodeURIComponent(String(targetUserId))}`, {
+      method: "GET",
+    });
+  }
 }
 
 export const api = new ApiClient();
