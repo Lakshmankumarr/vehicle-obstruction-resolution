@@ -78,6 +78,7 @@ class CallService:
 
         from datetime import datetime as _dt
         from app.models.muted_user import MutedUser
+        MutedUser.__table__.create(bind=db.get_bind(), checkfirst=True)
         active_mute = db.query(MutedUser).filter(
             MutedUser.muterId == str(target_user.id),
             MutedUser.mutedUserId == str(requester.id),

@@ -14,9 +14,9 @@ from app.core.database import engine, Base, SessionLocal
 from app.api.v1 import api_router
 from app.services.request_service import request_service
 from app.services.device_token_service import device_token_service
+from app.models.muted_user import MutedUser  # noqa: F401
 from app.models.request import Request, RequestStatus
 from app.utils.datetime import now_utc
-from app.db.migrations import run_startup_migrations
 
 # Configure structured logging
 logger.remove()
@@ -72,13 +72,6 @@ async def lifespan(app: FastAPI):
         logger.info("Database schema initialized.")
     except Exception as e:
         logger.error("Database schema initialization warning: {}", e)
-
-    # Run idempotent migrations for missing columns
-    try:
-        run_startup_migrations(engine)
-        logger.info("Startup migrations completed.")
-    except Exception as e:
-        logger.error("Startup migrations warning: {}", e)
 
     # Start background scheduler
     try:

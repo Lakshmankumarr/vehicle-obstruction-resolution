@@ -191,6 +191,7 @@ def mute_sender_24h(
     """Mute a sender for 24 hours so they cannot send requests or calls to current_user."""
     from datetime import datetime, timedelta
     from app.models.muted_user import MutedUser
+    MutedUser.__table__.create(bind=db.get_bind(), checkfirst=True)
 
     target_id = str(req.targetUserId).strip()
     if target_id == str(current_user.id):
@@ -222,6 +223,7 @@ def unmute_sender_24h(
 ):
     """Unmute a previously muted sender immediately."""
     from app.models.muted_user import MutedUser
+    MutedUser.__table__.create(bind=db.get_bind(), checkfirst=True)
 
     target_id = str(req.targetUserId).strip()
     db.query(MutedUser).filter(
@@ -241,6 +243,7 @@ def get_mute_status(
     """Check whether current_user currently has target_user_id muted."""
     from datetime import datetime
     from app.models.muted_user import MutedUser
+    MutedUser.__table__.create(bind=db.get_bind(), checkfirst=True)
 
     now = datetime.utcnow()
     active = db.query(MutedUser).filter(
