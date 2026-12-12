@@ -148,8 +148,8 @@ export async function displayEmergencyNotification(data) {
   const reqId = String(data.requestId || data.request_id || Date.now());
   try {
     const mod = require('react-native').NativeModules?.EmergencyAlarm;
-    console.log('Triggering EmergencyAlarm native module (2.5s):', Boolean(mod));
-    mod?.playAlarm?.(2500);
+    console.log('Triggering EmergencyAlarm native module (3.0s):', Boolean(mod));
+    mod?.playAlarm?.(3000);
   } catch (err) {
     console.warn('EmergencyAlarm.playAlarm error:', err);
   }
