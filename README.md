@@ -319,3 +319,4 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the full deployment guide, and `.kiro/spe
 ---
 
 **Built with ❤️ for solving real-world parking problems — 100% free-tier infrastructure.**
+
